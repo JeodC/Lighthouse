@@ -1,5 +1,7 @@
 /*
  *  The check and item tables, and lookups into them.
+ *
+ *  A check with a game flag is found by its kind and flag.
  */
 
 #include "StaticData.h"
@@ -23,6 +25,20 @@ const RandoStaticItem Items[RI_MAX] = {
 #undef RI
 };
 // clang-format on
+
+RandoCheckId GetCheckByFlag(RandoCheckType randoCheckType, int32_t flag) {
+    static const std::unordered_map<int32_t, RandoCheckId> checks = [] {
+        std::unordered_map<int32_t, RandoCheckId> map;
+        for (int32_t id = RC_UNKNOWN + 1; id < RC_MAX; id++) {
+            if (Checks[id].flag != 0) {
+                map[Checks[id].randoCheckType << 16 | Checks[id].flag] = Checks[id].randoCheckId;
+            }
+        }
+        return map;
+    }();
+    auto it = checks.find(randoCheckType << 16 | flag);
+    return it != checks.end() ? it->second : RC_UNKNOWN;
+}
 
 RandoCheckId GetCheckByKey(std::string_view key) {
     static const std::unordered_map<std::string_view, RandoCheckId> checks = [] {
