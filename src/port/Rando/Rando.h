@@ -1,16 +1,17 @@
 #ifndef RANDO_H
 #define RANDO_H
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 
 #include "port/Rando/Types.h"
-#include "port/ShipUtils.h"
 
 #define IS_RANDO (Rando::SaveData() != nullptr)
 #define RANDO_SAVE_CHECKS Rando::SaveData()->randoSaveChecks
+#define RANDO_SAVE_OPTIONS Rando::SaveData()->randoSaveOptions
 // The file in play's seed as a number, for Anchor's rooms. 0 outside a rando file.
-#define RANDO_SEED (IS_RANDO ? Ship_Hash(Rando::SaveData()->seed) : 0)
+#define RANDO_SEED (IS_RANDO ? Rando::Hash(Rando::SaveData()->seed) : 0)
 
 namespace Rando {
 
@@ -20,6 +21,17 @@ std::string NormalizeSeed(std::string_view text);
 // False for a check no option can shuffle, and for RC_UNKNOWN.
 inline bool IsPlaced(RandoCheckId randoCheckId) {
     return SaveData()->randoSaveChecks[randoCheckId].randoItemId != RI_UNKNOWN;
+}
+
+bool IsShuffled(RandoCheckId randoCheckId);
+
+// FNV-1a. std::hash differs between standard libraries.
+inline uint32_t Hash(std::string_view text) {
+    uint32_t hash = 2166136261u;
+    for (const char c : text) {
+        hash = (hash ^ (uint8_t)c) * 16777619u;
+    }
+    return hash;
 }
 
 } // namespace Rando

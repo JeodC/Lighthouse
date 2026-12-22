@@ -73,6 +73,7 @@ typedef enum {
 typedef struct {
     RandoItemId randoItemId; // RI_UNKNOWN for a check no option can shuffle
     bool received;
+    bool skipped; // marked by hand in the check tracker
 } RandoSaveCheck;
 
 typedef struct {

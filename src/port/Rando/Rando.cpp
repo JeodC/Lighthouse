@@ -1,29 +1,36 @@
 /*
  *  IS_RANDO, the file's seed and options, and making a new rando file from the
- *  menu's settings.
+ *  menu's settings or a spoiler log.
  *
  *  The hooks here are always on. They're what turns IS_RANDO on and off: the
  *  file select moving to a slot, a file loading or starting, a file being
  *  erased (Permadeath erases the one in play) and a reset, whose demos play
  *  without a file. The start hook also gives vanilla files their type.
  *
- *  Seeds are ASCII only. They're saved as JSON text.
+ *  A new file's spoiler log and notice are held until the game starts. A later
+ *  start hook can still refuse the file. Seeds are ASCII only. They're saved
+ *  as JSON text and name the spoiler log.
  */
 
 #include "Rando.h"
 
+#include <exception>
 #include <random>
 #include <string>
+#include <utility>
 
 #include <libultraship/bridge/consolevariablebridge.h>
 #include "port/Enhancements/Events/Hooks/Events.h"
 #include "port/FrameHost.h"
 #include "port/Rando/ItemQueue/ItemQueue.h"
 #include "port/Rando/Logic/Logic.h"
+#include "port/Rando/Spoiler/Spoiler.h"
 #include "port/Rando/StaticData/StaticData.h"
 #include "port/Romhack/RomhackConfig.h"
 #include "port/Save/SaveManager.h"
 #include "port/ShipInit.hpp"
+#include "port/ShipUtils.h"
+#include "port/UI/Notification.h"
 #include "port/UI/cvar_prefixes.h"
 
 extern "C" {
@@ -33,6 +40,10 @@ extern s8 gameFile_GameIdToFileIdMap[4];
 
 namespace Rando {
 static RandoSaveData* sSaveData;
+
+enum class Notice { None, Generated, Loaded };
+static std::string sPendingLog;
+static Notice sPendingNotice = Notice::None;
 
 RandoSaveData* SaveData() {
     return sSaveData;
@@ -53,22 +64,50 @@ std::string NormalizeSeed(std::string_view text) {
     return seed;
 }
 
+bool IsShuffled(RandoCheckId randoCheckId) {
+    return StaticData::IsShuffledBy(RANDO_SAVE_OPTIONS, randoCheckId);
+}
+
 static std::string GetSeed() {
-    static const char kAlphabet[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-    std::random_device random;
-    std::string seed;
-    for (int32_t i = 0; i < 8; i++) {
-        seed += kAlphabet[random() & 0x1F];
+    std::string seed = NormalizeSeed(CVarGetString(CVAR_RANDOMIZER_SETTING("InputSeed"), ""));
+    if (seed.empty()) {
+        static const char kAlphabet[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+        std::random_device random;
+        for (int32_t i = 0; i < 8; i++) {
+            seed += kAlphabet[random() & 0x1F];
+        }
     }
     return seed;
 }
 
-static void Generate(RandoSaveData* rando) {
-    GetSeed().copy(rando->seed, sizeof(rando->seed) - 1);
-    for (const StaticData::RandoStaticOption& option : StaticData::Options) {
-        rando->randoSaveOptions[option.randoOptionId] = CVarGetInteger(option.cvar, option.defaultValue);
+static void EmitFailure(const char* prefix, const char* message) {
+    Notification::Emit({
+        .prefix = prefix,
+        .prefixColor = ImVec4(1.0f, 0.2f, 0.2f, 1.0f),
+        .message = message,
+    });
+}
+
+static bool Generate(RandoSaveData* rando) {
+    const bool usesLog = CVarGetInteger(CVAR_RANDOMIZER_SETTING("UseExistingLog"), 0);
+    try {
+        if (usesLog) {
+            Spoiler::LoadFile(CVarGetString(CVAR_RANDOMIZER_SETTING("SpoilerFile"), ""), rando);
+            sPendingNotice = Notice::Loaded;
+        } else {
+            GetSeed().copy(rando->seed, sizeof(rando->seed) - 1);
+            for (const StaticData::RandoStaticOption& option : StaticData::Options) {
+                rando->randoSaveOptions[option.randoOptionId] = CVarGetInteger(option.cvar, option.defaultValue);
+            }
+            Logic::Generate(rando);
+            sPendingLog = Spoiler::GetLog(*rando);
+            sPendingNotice = Notice::Generated;
+        }
+        return true;
+    } catch (const std::exception& e) {
+        EmitFailure(usesLog ? "Spoiler Log:" : "Seed Failure:", e.what());
+        return false;
     }
-    Logic::Generate(rando);
 }
 
 static void SetSaveData(ShipSaveData* ship) {
@@ -87,12 +126,18 @@ static void RegisterRando_Init() {
         s32 gameNumber = va_arg(args, s32);
         auto& save = gameFile_saveData[gameFile_GameIdToFileIdMap[gameNumber]];
         ShipSaveData* ship = &save.shipSaveData;
+        sPendingLog.clear();
+        sPendingNotice = Notice::None;
         if (save.magic == 0) {
             ship->fileType = FILE_TYPE_SAVE_VANILLA;
             ship->randoSaveData = {};
             if (CVarGetInteger(CVAR_RANDOMIZER_SETTING("Enable"), 0) && !RomhackConfig_IsActive()) {
-                Generate(&ship->randoSaveData);
-                ship->fileType = FILE_TYPE_SAVE_RANDO;
+                if (Generate(&ship->randoSaveData)) {
+                    ship->fileType = FILE_TYPE_SAVE_RANDO;
+                } else {
+                    Ship_RefuseGameStart(actor, gameNumber);
+                    *should = false;
+                }
             }
         } else if (ship->fileType == FILE_TYPE_SAVE_RANDO && ship->randoSaveData.seed[0] == '\0') {
             Ship_RefuseGameStart(actor, gameNumber);
@@ -108,7 +153,17 @@ static void RegisterRando_Init() {
     COND_HOOK(OnGameStart, EVENT_PRIORITY_NORMAL, true, [](IEvent* event) {
         SetSaveData(SaveManager_GetActiveShipData());
         if (IS_RANDO) {
+            const std::string log = std::exchange(sPendingLog, {});
+            if (!log.empty() && !Spoiler::WriteFile(sSaveData->seed, log)) {
+                EmitFailure("Spoiler Log:", "It couldn't be written.");
+            }
             ItemQueue::RequeueMissedItems();
+            const Notice notice = std::exchange(sPendingNotice, Notice::None);
+            if (notice == Notice::Generated) {
+                Notification::Emit({ .message = "Seed Generation completed!" });
+            } else if (notice == Notice::Loaded) {
+                Notification::Emit({ .message = "Loaded from Spoiler Log.", .messageColor = ImVec4(0, 0.85f, 0, 1) });
+            }
         }
     });
 
