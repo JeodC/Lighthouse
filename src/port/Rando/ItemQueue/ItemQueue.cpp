@@ -23,7 +23,8 @@
  *  level's five Jinjos.
  *
  *  Each give repeats what the game's pickup does (ba/marker.c,
- *  ch/mumbotoken.c, ch/jinjo.c, ch/collectible.c).
+ *  ch/mumbotoken.c, ch/jinjo.c, ch/collectible.c). A rando file starts past
+ *  the pickups' first-time texts (MiscBehavior/NewFile.cpp).
  *
  *  Flight and the Shock Spring Jump play the sound of a pad appearing when one
  *  of theirs is near the player. Bottles' lesson plays it in the game,

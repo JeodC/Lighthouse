@@ -21,9 +21,7 @@ namespace Logic {
 
 // Rules can only read this: placement runs with no file loaded.
 struct State {
-    // Every file starts with the held jump and the note door lesson (MiscBehavior/NewFile.cpp).
-    std::bitset<ABILITY_13_1ST_NOTEDOOR + 1> abilities{ 1ull << ABILITY_A_HOLD_A_JUMP_HIGHER |
-                                                        1ull << ABILITY_13_1ST_NOTEDOOR };
+    std::bitset<ABILITY_13_1ST_NOTEDOOR + 1> abilities;
     int16_t jiggies = 0;
     int16_t notes = 0;
     int16_t tokens = 0;
@@ -112,8 +110,11 @@ int32_t GetTransformationCost(enum transformation_e transId);
 #define CAN_USE_TRANSFORMATION(transId) Rando::Logic::CanUseTransformation(state, transId)
 
 void Shuffle(std::vector<RandoItemId>& items, std::mt19937& random);
+State GetStartState(const RandoSaveData& rando);
 void Collect(State& state, RandoItemId randoItemId);
 std::bitset<RC_MAX> Sweep(State& state, const Placement& placement, const std::bitset<RC_MAX>& counted);
+// A level's checks in reach of a new file that collects nothing outside that level.
+std::bitset<RC_MAX> GetStartChecks(const RandoSaveData& rando, enum level_e levelId);
 // What the file's received items add up to, on top of what it started with.
 State GetReceivedState(const RandoSaveData& rando);
 std::bitset<RC_MAX> GetChecksInLogic(const RandoSaveData& rando);
@@ -123,8 +124,8 @@ void GeneratePools(const RandoSaveData& rando, std::vector<RandoCheckId>& checkP
                    std::vector<RandoItemId>& itemPool);
 void ApplyNoLogic(const std::vector<RandoCheckId>& checkPool, std::vector<RandoItemId> itemPool, Placement& placement,
                   std::mt19937& random);
-bool ApplyGlitchlessLogic(const std::vector<RandoCheckId>& checkPool, std::vector<RandoItemId> itemPool,
-                          Placement& placement, std::mt19937& random);
+bool ApplyGlitchlessLogic(const State& start, const std::vector<RandoCheckId>& checkPool,
+                          std::vector<RandoItemId> itemPool, Placement& placement, std::mt19937& random);
 
 std::vector<std::string> Validate();
 

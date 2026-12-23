@@ -142,6 +142,14 @@ void Shuffle(std::vector<RandoItemId>& items, std::mt19937& random) {
     }
 }
 
+State GetStartState(const RandoSaveData& rando) {
+    State state;
+    state.abilities = (uint32_t)rando.randoSaveOptions[RO_STARTING_ABILITIES];
+    state.abilities.set(ABILITY_A_HOLD_A_JUMP_HIGHER);
+    state.abilities.set(ABILITY_13_1ST_NOTEDOOR);
+    return state;
+}
+
 void Collect(State& state, RandoItemId randoItemId) {
     const StaticData::RandoStaticItem& item = StaticData::Items[randoItemId];
     switch (item.randoItemType) {
@@ -209,8 +217,20 @@ std::bitset<RC_MAX> Sweep(State& state, const Placement& placement, const std::b
     return reached;
 }
 
+std::bitset<RC_MAX> GetStartChecks(const RandoSaveData& rando, enum level_e levelId) {
+    State state = GetStartState(rando);
+    Placement placement{};
+    std::bitset<RC_MAX> inLevel;
+    for (int32_t id = RC_UNKNOWN + 1; id < RC_MAX; id++) {
+        const RandoItemId held = rando.randoSaveChecks[id].randoItemId;
+        placement[id] = held != RI_UNKNOWN ? held : StaticData::Checks[id].randoItemId;
+        inLevel[id] = StaticData::Checks[id].levelId == levelId;
+    }
+    return Sweep(state, placement, inLevel) & inLevel;
+}
+
 State GetReceivedState(const RandoSaveData& rando) {
-    State state;
+    State state = GetStartState(rando);
     for (int32_t id = RC_UNKNOWN + 1; id < RC_MAX; id++) {
         const RandoSaveCheck& check = rando.randoSaveChecks[id];
         if (check.randoItemId != RI_UNKNOWN && check.received) {
@@ -251,7 +271,7 @@ void Generate(RandoSaveData* rando) {
         for (uint32_t attempt = 0; attempt < kFillAttempts && !placed; attempt++) {
             std::mt19937 random(Hash(rando->seed) + attempt);
             placement = vanilla;
-            placed = ApplyGlitchlessLogic(checkPool, itemPool, placement, random);
+            placed = ApplyGlitchlessLogic(GetStartState(*rando), checkPool, itemPool, placement, random);
         }
         if (!placed) {
             throw std::runtime_error("The items couldn't be placed. Try another seed.");

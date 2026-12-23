@@ -30,8 +30,8 @@ static int32_t GetPlaceOrder(RandoItemId randoItemId) {
     }
 }
 
-bool ApplyGlitchlessLogic(const std::vector<RandoCheckId>& checkPool, std::vector<RandoItemId> itemPool,
-                          Placement& placement, std::mt19937& random) {
+bool ApplyGlitchlessLogic(const State& start, const std::vector<RandoCheckId>& checkPool,
+                          std::vector<RandoItemId> itemPool, Placement& placement, std::mt19937& random) {
     for (const RandoCheckId check : checkPool) {
         placement[check] = RI_UNKNOWN;
     }
@@ -45,7 +45,7 @@ bool ApplyGlitchlessLogic(const std::vector<RandoCheckId>& checkPool, std::vecto
     while (!itemPool.empty()) {
         const RandoItemId item = itemPool.back();
         itemPool.pop_back();
-        State state;
+        State state = start;
         for (const RandoItemId unplaced : itemPool) {
             Collect(state, unplaced);
         }
@@ -79,7 +79,7 @@ bool ApplyGlitchlessLogic(const std::vector<RandoCheckId>& checkPool, std::vecto
         placement[open[random() % open.size()]] = item;
     }
 
-    State state;
+    State state = start;
     const std::bitset<RC_MAX> reached = Sweep(state, placement, everyCheck);
     for (const RandoCheckId check : checkPool) {
         if (!reached[check]) {

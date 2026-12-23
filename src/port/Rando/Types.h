@@ -95,6 +95,8 @@ typedef enum {
     RO_SHUFFLE_MUSIC_NOTES,
     RO_SHUFFLE_STOP_N_SWOP,
     RO_SHUFFLE_TRANSFORMATIONS,
+    RO_STARTING_ABILITIES,   // a bit per ability_e
+    RO_STARTING_CONSUMABLES, // bits: blue eggs, red feathers, gold feathers
     RO_TRAPS,
     RO_TRAP_PERCENTAGE,
     RO_MAX,
