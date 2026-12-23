@@ -1,6 +1,6 @@
 /*
- *  What a check's spot is and how it looks: the check an actor belongs to and
- *  the item a spot shows.
+ *  What a check's spot is and how it looks: the check an actor belongs to, the
+ *  item a spot shows, and taking a collected check's spot out of the map.
  *
  *  A spot that waits is drawn as what it holds. A trap is drawn as the item of
  *  another shuffled check, the same one every time.
@@ -16,6 +16,8 @@
 #include "port/ShipInit.hpp"
 
 extern "C" {
+Cube* cubeList_GetCubeAtPosition_s32(s32 position[3]);
+extern ActorArray* suBaddieActorArray;
 }
 
 namespace Rando {
@@ -85,6 +87,34 @@ RandoItemId GetShownItem(RandoCheckId randoCheckId) {
         }
     }
     return held;
+}
+
+void RemoveSpot(RandoCheckId randoCheckId) {
+    if (suBaddieActorArray != nullptr) {
+        for (Actor* actor = suBaddieActorArray->data; actor < suBaddieActorArray->data + suBaddieActorArray->cnt;
+             actor++) {
+            if (actor->marker != nullptr && GetCheckOf(actor) == randoCheckId) {
+                marker_despawn(actor->marker);
+            }
+        }
+    }
+    const StaticData::RandoStaticSpot* spot = StaticData::GetSpot(randoCheckId);
+    if (spot == nullptr || spot->mapId != gsworld_getMap()) {
+        return;
+    }
+    s32 position[3] = { spot->position[0], spot->position[1], spot->position[2] };
+    Cube* cube = cubeList_GetCubeAtPosition_s32(position);
+    if (cube == nullptr) {
+        return;
+    }
+    for (Prop* prop = cube->prop2Ptr; prop < cube->prop2Ptr + cube->prop2Cnt; prop++) {
+        if (!prop->isActorProp && !prop->isModelProp &&
+            IsPickupSprite(prop->spriteProp.spriteId + SPRITE_ASSET_OFFSET) &&
+            prop->spriteProp.position_x == spot->position[0] && prop->spriteProp.position_y == spot->position[1] &&
+            prop->spriteProp.position_z == spot->position[2]) {
+            prop->spriteProp.isNotFeatherEggOrNote = false;
+        }
+    }
 }
 
 static void RegisterSpots_Init() {

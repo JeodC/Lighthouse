@@ -10,8 +10,8 @@
 #define IS_RANDO (Rando::SaveData() != nullptr)
 #define RANDO_SAVE_CHECKS Rando::SaveData()->randoSaveChecks
 #define RANDO_SAVE_OPTIONS Rando::SaveData()->randoSaveOptions
-// The file in play's seed as a number, for Anchor's rooms. 0 outside a rando file.
-#define RANDO_SEED (IS_RANDO ? Rando::Hash(Rando::SaveData()->seed) : 0)
+// GetPlacementHash of the file in play, for Anchor's rooms. 0 outside a rando file.
+#define RANDO_SEED (IS_RANDO ? Rando::GetPlacementHash() : 0)
 
 namespace Rando {
 
@@ -24,6 +24,10 @@ inline bool IsPlaced(RandoCheckId randoCheckId) {
 }
 
 bool IsShuffled(RandoCheckId randoCheckId);
+uint32_t GetPlacementHash();
+// The Anchor room's game, or nullptr for none. A new rando file copies it instead of using the menu's seed and
+// settings.
+void SetRoomGame(const RandoSaveData* game);
 
 // FNV-1a. std::hash differs between standard libraries.
 inline uint32_t Hash(std::string_view text) {

@@ -1,6 +1,6 @@
 /*
  *  IS_RANDO, the file's seed and options, and making a new rando file from the
- *  menu's settings or a spoiler log.
+ *  menu's settings, a spoiler log or an Anchor room's game.
  *
  *  The hooks here are always on. They're what turns IS_RANDO on and off: the
  *  file select moving to a slot, a file loading or starting, a file being
@@ -10,11 +10,16 @@
  *  A new file's spoiler log and notice are held until the game starts. A later
  *  start hook can still refuse the file. Seeds are ASCII only. They're saved
  *  as JSON text and name the spoiler log.
+ *
+ *  Two files can play together when every check holds the same item in both
+ *  (GetPlacementHash). The seed alone doesn't decide that: other options place
+ *  differently, and a spoiler log can be edited.
  */
 
 #include "Rando.h"
 
 #include <exception>
+#include <optional>
 #include <random>
 #include <string>
 #include <utility>
@@ -42,9 +47,10 @@ extern s8 gameFile_GameIdToFileIdMap[4];
 namespace Rando {
 static RandoSaveData* sSaveData;
 
-enum class Notice { None, Generated, Loaded };
+enum class Notice { None, Generated, Loaded, Room };
 static std::string sPendingLog;
 static Notice sPendingNotice = Notice::None;
+static std::optional<RandoSaveData> sRoomGame;
 
 RandoSaveData* SaveData() {
     return sSaveData;
@@ -69,6 +75,18 @@ bool IsShuffled(RandoCheckId randoCheckId) {
     return StaticData::IsShuffledBy(RANDO_SAVE_OPTIONS, randoCheckId);
 }
 
+uint32_t GetPlacementHash() {
+    uint32_t hash = Hash(SaveData()->seed);
+    for (const RandoSaveCheck& check : SaveData()->randoSaveChecks) {
+        hash = (hash ^ (uint32_t)check.randoItemId) * 16777619u;
+    }
+    return hash;
+}
+
+void SetRoomGame(const RandoSaveData* game) {
+    sRoomGame = game != nullptr ? std::optional(*game) : std::nullopt;
+}
+
 static std::string GetSeed() {
     std::string seed = NormalizeSeed(CVarGetString(CVAR_RANDOMIZER_SETTING("InputSeed"), ""));
     if (seed.empty()) {
@@ -90,9 +108,13 @@ static void EmitFailure(const char* prefix, const char* message) {
 }
 
 static bool Generate(RandoSaveData* rando) {
-    const bool usesLog = CVarGetInteger(CVAR_RANDOMIZER_SETTING("UseExistingLog"), 0);
+    const bool usesLog = !sRoomGame && CVarGetInteger(CVAR_RANDOMIZER_SETTING("UseExistingLog"), 0);
     try {
-        if (usesLog) {
+        if (sRoomGame) {
+            *rando = *sRoomGame;
+            sPendingLog = Spoiler::GetLog(*rando);
+            sPendingNotice = Notice::Room;
+        } else if (usesLog) {
             Spoiler::LoadFile(CVarGetString(CVAR_RANDOMIZER_SETTING("SpoilerFile"), ""), rando);
             sPendingNotice = Notice::Loaded;
         } else {
@@ -164,6 +186,8 @@ static void RegisterRando_Init() {
                 Notification::Emit({ .message = "Seed Generation completed!" });
             } else if (notice == Notice::Loaded) {
                 Notification::Emit({ .message = "Loaded from Spoiler Log.", .messageColor = ImVec4(0, 0.85f, 0, 1) });
+            } else if (notice == Notice::Room) {
+                Notification::Emit({ .message = "Made from the room's seed.", .messageColor = ImVec4(0, 0.85f, 0, 1) });
             }
         }
     });
