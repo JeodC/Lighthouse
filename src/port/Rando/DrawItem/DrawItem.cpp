@@ -1,8 +1,13 @@
 /*
  *  Draws a spot as the item it holds: the item's model or sprite at the spot's
- *  place, with the item's spin.
+ *  place, with the item's spin or idle animation.
  *
- *  An item's assets are held until the game frees its actors. That hook is
+ *  A move is drawn as a miniature Bottles.
+ *
+ *  A Jinjo turns to the player.
+ *
+ *  An item's assets are held until the game frees its actors, and items with
+ *  the same idle share one animation that's stepped once a frame. That hook is
  *  always on. A reset turns IS_RANDO off before the actors are freed.
  */
 
@@ -10,6 +15,7 @@
 
 #include <cmath>
 #include <iterator>
+#include <vector>
 
 #include "port/Enhancements/Events/Hooks/Events.h"
 #include "port/Rando/StaticData/StaticData.h"
@@ -32,12 +38,24 @@ struct Look {
     bool isSprite;
     f32 scale;
     f32 spin;
+    enum asset_e idle;
+    f32 idleDuration;
 };
 
 constexpr f32 kJiggySpin = 230.0f;
 constexpr f32 kHoneycombSpin = 200.0f;
+constexpr f32 kSnsEggSpin = 42.0f;
+constexpr s32 kSnsEggColors = 6;
+constexpr f32 kIceKeySpin = 60.0f;
 constexpr f32 kNoteScale = 0.42857143f;
 constexpr f32 kExtraLifeScale = 0.8f;
+constexpr f32 kBottlesScale = 0.8f;
+constexpr f32 kBottlesIdleDuration = 7.0f;
+constexpr f32 kJinjoRestDuration = 1000000.0f;
+constexpr f32 kJinjoCallDuration = 1.5f;
+constexpr f32 kJinjoCallChance = 0.015f;
+constexpr f32 kJinjoCallSoundAt = 0.2f;
+constexpr f32 kJinjoVision = 55.0f;
 
 static constexpr enum asset_e kJinjoModels[] = {
     ASSET_3C0_MODEL_JINJO_BLUE, ASSET_3C2_MODEL_JINJO_GREEN,  ASSET_3BC_MODEL_JINJO_ORANGE,
@@ -54,11 +72,14 @@ static Look GetLook(RandoItemId randoItemId) {
         case RITYPE_HONEYCOMB:
             return { ASSET_363_MODEL_HONEYCOMB, false, 1.0f, kHoneycombSpin };
         case RITYPE_JINJO:
-            return { kJinjoModels[item.param], false, 1.0f, 0.0f };
+            return { kJinjoModels[item.param], false, 1.0f, 0.0f, ASSET_2D_ANIM_JINJO_IDLE, kJinjoRestDuration };
+        case RITYPE_ABILITY:
+            return { ASSET_387_MODEL_BOTTLES, false, kBottlesScale, 0.0f, ASSET_13B_ANIM_BOTTLES_IDLE,
+                     kBottlesIdleDuration };
         case RITYPE_ICE_KEY:
-            return { ASSET_50C_MODEL_ICE_KEY, false, 1.0f, 0.0f };
+            return { ASSET_50C_MODEL_ICE_KEY, false, 1.0f, kIceKeySpin };
         case RITYPE_SNS_EGG:
-            return { ASSET_50D_MODEL_SNS_EGG, false, 1.0f, 0.0f };
+            return { ASSET_50D_MODEL_SNS_EGG, false, 1.0f, (item.param & 1) ? -kSnsEggSpin : kSnsEggSpin };
         case RITYPE_MUMBO_TOKEN:
             return { ASSET_41A_SPRITE_MUMBO_TOKEN, true, 1.0f, 0.0f };
         case RITYPE_MUSIC_NOTE:
@@ -95,6 +116,13 @@ static Loaded& Load(RandoItemId randoItemId, const Look& look) {
 
 bool CanDrawItem(RandoItemId randoItemId) {
     return GetLook(randoItemId).asset != 0;
+}
+
+bool LooksTheSame(RandoItemId a, RandoItemId b) {
+    const StaticData::RandoStaticItem& first = StaticData::Items[a];
+    const StaticData::RandoStaticItem& second = StaticData::Items[b];
+    const bool isColored = first.randoItemType == RITYPE_JINJO || first.randoItemType == RITYPE_SNS_EGG;
+    return first.randoItemType == second.randoItemType && (!isColored || first.param == second.param);
 }
 
 static s32 GetSpriteFrame(const BKSprite* sprite, const Prop* prop, bool* isMirrored) {
@@ -158,6 +186,68 @@ static s32 GetSpriteFrame(const BKSprite* sprite, const Prop* prop, bool* isMirr
     return frame < 0 ? frame + frames : frame % frames;
 }
 
+struct Idle {
+    enum asset_e animation;
+    AnimCtrl* ctrl;
+    s32 frame;
+    bool isCalling;
+    bool hasCalled;
+    enum sfx_e call;
+};
+
+static std::vector<Idle> sIdles;
+
+static void Play(AnimCtrl* ctrl, enum asset_e animation, f32 duration, enum anctrl_playback_e playback) {
+    anctrl_reset(ctrl);
+    anctrl_setIndex(ctrl, animation);
+    anctrl_setDuration(ctrl, duration);
+    anctrl_setPlaybackType(ctrl, playback);
+    _anctrl_start(ctrl, __FILE__, __LINE__);
+}
+
+static void StepWaitingJinjo(Idle& idle, const Look& look, f32* position) {
+    if (!idle.isCalling) {
+        if (randf() < kJinjoCallChance) {
+            const bool seesPlayer = func_8028AED4(position, kJinjoVision);
+            idle.isCalling = true;
+            idle.hasCalled = false;
+            idle.call = seesPlayer ? SFX_27_JINJO_HI : SFX_17_JINJO_WHISTLE;
+            Play(idle.ctrl, seesPlayer ? ASSET_2F_ANIM_JINJO_HELP : look.idle, kJinjoCallDuration, ANIMCTRL_ONCE);
+        }
+        return;
+    }
+    if (!idle.hasCalled && anctrl_getAnimTimer(idle.ctrl) >= kJinjoCallSoundAt) {
+        idle.hasCalled = true;
+        sfx_playFadeShorthandDefault(idle.call, 1.0f, 22000, position, 120, 1200);
+    }
+    if (anctrl_isStopped(idle.ctrl)) {
+        idle.isCalling = false;
+        Play(idle.ctrl, look.idle, look.idleDuration, ANIMCTRL_LOOP);
+    }
+}
+
+static void SetPose(const Look& look, bool isJinjo, f32* position) {
+    Idle* idle = nullptr;
+    for (Idle& known : sIdles) {
+        if (known.animation == look.idle) {
+            idle = &known;
+        }
+    }
+    if (idle == nullptr) {
+        idle = &sIdles.emplace_back(Idle{ look.idle, anctrl_new(0), globalTimer_getTime() - 1 });
+        Play(idle->ctrl, look.idle, look.idleDuration, ANIMCTRL_LOOP);
+    }
+    if (idle->frame != globalTimer_getTime()) {
+        idle->frame = globalTimer_getTime();
+        if (isJinjo) {
+            StepWaitingJinjo(*idle, look, position);
+        }
+        anctrl_update(idle->ctrl);
+        anim_update(anctrl_getAnimPtr(idle->ctrl));
+    }
+    anim_drawSetup(anctrl_getAnimPtr(idle->ctrl));
+}
+
 static double sSpinTime;
 static s32 sSpinFrame;
 
@@ -195,7 +285,7 @@ void DrawItem(RandoItemId randoItemId, Actor* actor, Gfx** gfx, Mtx** mtx) {
         modelRender_reset();
         return;
     }
-    modelRender_setPreDrawCallback(nullptr, nullptr);
+    modelRender_reset();
     modelRender_setPostDrawCallback((model_render_post_draw_callback_f)actor_postdrawMethod, (void*)actor->marker);
     if (actor->alpha_124_19 < 0xFF) {
         modelRender_setAlpha(actor->alpha_124_19);
@@ -210,6 +300,21 @@ void DrawItem(RandoItemId randoItemId, Actor* actor, Gfx** gfx, Mtx** mtx) {
     }
     f32 rotation[3] = { 0.0f, (f32)std::fmod(sSpinTime * look.spin + actor->position[0] + actor->position[2], 360.0),
                         0.0f };
+    const StaticData::RandoStaticItem& item = StaticData::Items[randoItemId];
+    if (look.idle != 0) {
+        f32 player[3];
+        player_getPosition(player);
+        func_80257F18(position, player, &rotation[1]);
+        SetPose(look, item.randoItemType == RITYPE_JINJO, position);
+    }
+    if (item.randoItemType == RITYPE_SNS_EGG) {
+        for (s32 color = 1; color <= kSnsEggColors; color++) {
+            modelRender_setAppendageVisibility(color, color == item.param);
+        }
+    } else if (item.randoItemType == RITYPE_ABILITY) {
+        modelRender_setAppendageVisibility(3, 0);
+        modelRender_setAppendageVisibility(4, 0);
+    }
     modelRender_draw(gfx, mtx, position, rotation, look.scale, isLifted ? D_8036E580 : nullptr, loaded.model);
 }
 
@@ -226,6 +331,10 @@ static void RegisterDrawItem_Init() {
                 loaded = {};
             }
         }
+        for (Idle& idle : sIdles) {
+            anctrl_free(idle.ctrl);
+        }
+        sIdles.clear();
     });
 }
 

@@ -18,7 +18,7 @@ struct RandoStaticCheck {
     const char* key; // the id as text, for saves
     const char* name;
     RandoCheckType randoCheckType;
-    int32_t flag; // its jiggy, empty honeycomb or Mumbo token id, or 0
+    int32_t flag; // its jiggy, empty honeycomb or Mumbo token id, a Jinjo's level << 4 | color + 1, or 0
     level_e levelId;
     RandoItemId randoItemId;     // vanilla
     RandoOptionId randoOptionId; // RO_MAX when nothing shuffles it

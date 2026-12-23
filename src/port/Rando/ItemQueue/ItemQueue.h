@@ -10,7 +10,9 @@ namespace Rando {
 namespace ItemQueue {
 
 int32_t GetReceivedCount(RandoItemType randoItemType, int32_t levelId);
+int32_t GetReceivedCount(RandoItemId randoItemId);
 bool IsEligible(RandoCheckId randoCheckId);
+void AddCheck(RandoCheckId randoCheckId);
 void RequeueMissedItems();
 
 } // namespace ItemQueue

@@ -79,10 +79,14 @@ typedef enum {
 // clang-format on
 
 typedef enum {
+    RO_GAME_MODE,
     RO_LOGIC,
     RO_SHUFFLE_EMPTY_HONEYCOMBS,
     RO_SHUFFLE_JIGGIES,
+    RO_SHUFFLE_JINJOS,
+    RO_SHUFFLE_MOLEHILLS,
     RO_SHUFFLE_MUMBO_TOKENS,
+    RO_SHUFFLE_STOP_N_SWOP,
     RO_MAX,
 } RandoOptionId;
 
@@ -92,6 +96,11 @@ typedef enum {
 } RandoOptionGenericOffOn;
 
 typedef enum {
+    RO_GAME_MODE_STANDARD,
+    RO_GAME_MODE_STOP_N_SWOP_HUNT, // won by collecting the seven Stop 'N' Swop items
+} RandoOptionGameMode;
+
+typedef enum {
     RO_LOGIC_GLITCHLESS,
     RO_LOGIC_NO_LOGIC,
 } RandoOptionLogic;
@@ -99,7 +108,8 @@ typedef enum {
 typedef struct {
     RandoItemId randoItemId; // RI_UNKNOWN for a check no option can shuffle
     bool received;
-    bool skipped; // marked by hand in the check tracker
+    bool skipped;  // marked by hand in the check tracker
+    bool eligible; // collected, for a check the game doesn't keep a flag for
 } RandoSaveCheck;
 
 typedef struct {
