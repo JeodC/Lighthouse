@@ -40,10 +40,15 @@
 
 extern "C" {
 #include "core2/gc/transition.h"
+#include "core2/statetimer.h"
 
 void __baMarker_8028B848(void);
 void __baMarker_8028B904(s32 x, s32 y, s32 z, s32 jiggyId);
 extern u8 sItemscoreNoteScores[0xE];
+extern struct {
+    s32 damage;
+    s32 state;
+} D_8037C1C0;
 
 void gcparade_beginFinalParade(void);
 void progressDialog_showDialogMaskFour(s32 progressFlag);
@@ -55,6 +60,7 @@ namespace ItemQueue {
 constexpr int32_t kStopNSwopItems = 7;
 constexpr int32_t kJinjosALevel = 5;
 constexpr int32_t kNotesALevel = 100;
+constexpr f32 kSlideSeconds = 3.0f;
 constexpr int32_t kQuietFrames = 2;
 constexpr f32 kPadNearby = 1200.0f;
 static std::deque<RandoCheckId> sQueue;
@@ -199,6 +205,44 @@ static void GiveStopNSwopItem(RandoItemType randoItemType) {
     }
 }
 
+static bool SpringTrap(RandoItemId randoItemId) {
+    const enum bs_e state = (enum bs_e)bs_getState();
+    if (bsjig_inJiggyJig(state) || baflag_isTrue(BA_FLAG_1B_TRANSFORMING) ||
+        player_movementGroup() == BSGROUP_D_TRANSFORMING) {
+        return false;
+    }
+    const bool isBusy = (state >= BS_92_ANT_DRONE && state <= BS_9D_BEE_DRONE) || state == BS_A4_WONDERWING_DRONE ||
+                        bscarry_inSet(state);
+    const bool isBanjoOnGround = !isBusy && player_getTransformation() == TRANSFORM_1_BANJO &&
+                                 player_getWaterState() == BSWATERGROUP_0_NONE &&
+                                 player_movementGroup() == BSGROUP_0_NONE && player_isStable();
+    switch (randoItemId) {
+        case RI_TRAP_DAMAGE:
+            if (!player_checkHazardInterrupt(0xD)) {
+                return false;
+            }
+            if (item_empty(ITEM_14_HEALTH)) {
+                bs_checkInterrupt(BS_INTR_13_FF_DEATH_SQUARE);
+            }
+            return true;
+        case RI_TRAP_SLIDE:
+            if (!isBanjoOnGround || stateTimer_isActive(STATE_TIMER_5_UNKNOWN)) {
+                return false;
+            }
+            stateTimer_set(STATE_TIMER_5_UNKNOWN, kSlideSeconds);
+            return true;
+        case RI_TRAP_STUN:
+            if (!isBanjoOnGround || state == BS_72_SPLAT) {
+                return false;
+            }
+            D_8037C1C0.damage = 0;
+            bs_setState(BS_72_SPLAT);
+            return true;
+        default:
+            return true;
+    }
+}
+
 static void GiveItem(RandoCheckId randoCheckId) {
     const StaticData::RandoStaticCheck& check = StaticData::Checks[randoCheckId];
     const StaticData::RandoStaticItem& item = StaticData::Items[RANDO_SAVE_CHECKS[randoCheckId].randoItemId];
@@ -283,7 +327,12 @@ static void Process() {
     }
     const RandoCheckId randoCheckId = sQueue.front();
     const RandoItemId randoItemId = RANDO_SAVE_CHECKS[randoCheckId].randoItemId;
-    if (StaticData::Items[randoItemId].randoItemType == RITYPE_JIGGY && !CanJig()) {
+    const RandoItemType randoItemType = StaticData::Items[randoItemId].randoItemType;
+    if (randoItemType == RITYPE_JIGGY && !CanJig()) {
+        return;
+    }
+    if (randoItemType == RITYPE_TRAP && !SpringTrap(randoItemId)) {
+        std::rotate(sQueue.begin(), sQueue.begin() + 1, sQueue.end());
         return;
     }
     sQueue.pop_front();

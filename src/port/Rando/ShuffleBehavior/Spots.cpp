@@ -2,7 +2,8 @@
  *  What a check's spot is and how it looks: the check an actor belongs to and
  *  the item a spot shows.
  *
- *  A spot that waits is drawn as what it holds.
+ *  A spot that waits is drawn as what it holds. A trap is drawn as the item of
+ *  another shuffled check, the same one every time.
  */
 
 #include "Spots.h"
@@ -18,6 +19,8 @@ extern "C" {
 }
 
 namespace Rando {
+constexpr int32_t kDisguiseStride = 7919;
+
 static RandoCheckId GetEggCheck() {
     switch (gsworld_getMap()) {
         case MAP_1D_MMM_CELLAR:
@@ -69,6 +72,21 @@ RandoCheckId GetCheckOf(Actor* actor) {
     }
 }
 
+RandoItemId GetShownItem(RandoCheckId randoCheckId) {
+    const RandoItemId held = RANDO_SAVE_CHECKS[randoCheckId].randoItemId;
+    if (StaticData::Items[held].randoItemType != RITYPE_TRAP) {
+        return held;
+    }
+    for (int32_t i = 0; i < RC_MAX; i++) {
+        const RandoCheckId other = (RandoCheckId)((randoCheckId * kDisguiseStride + i) % RC_MAX);
+        const RandoItemId item = RANDO_SAVE_CHECKS[other].randoItemId;
+        if (IsShuffled(other) && StaticData::Items[item].randoItemType != RITYPE_TRAP && CanDrawItem(item)) {
+            return item;
+        }
+    }
+    return held;
+}
+
 static void RegisterSpots_Init() {
     COND_VB_SHOULD(VB_DRAW_ACTOR_MODEL, EVENT_PRIORITY_NORMAL, IS_RANDO, {
         Actor* actor = marker_getActor(va_arg(args, ActorMarker*));
@@ -76,7 +94,7 @@ static void RegisterSpots_Init() {
         Mtx** mtx = va_arg(args, Mtx**);
         const RandoCheckId check = GetCheckOf(actor);
         if (IsPlaced(check) && !ItemQueue::IsEligible(check)) {
-            const RandoItemId item = RANDO_SAVE_CHECKS[check].randoItemId;
+            const RandoItemId item = GetShownItem(check);
             if (!LooksTheSame(item, StaticData::Checks[check].randoItemId) && CanDrawItem(item)) {
                 DrawItem(item, actor, gfx, mtx);
                 *should = false;

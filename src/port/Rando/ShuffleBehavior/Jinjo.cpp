@@ -59,7 +59,7 @@ static void RegisterJinjo_Init() {
         }
         RANDO_SAVE_CHECKS[check].eligible = true;
         ItemQueue::AddCheck(check);
-        if (!LooksTheSame(RANDO_SAVE_CHECKS[check].randoItemId, StaticData::Checks[check].randoItemId)) {
+        if (!LooksTheSame(GetShownItem(check), StaticData::Checks[check].randoItemId)) {
             s16 position[3] = { (s16)jinjo->position[0], (s16)jinjo->position[1], (s16)jinjo->position[2] };
             fxSparkle_extraLife(position);
             marker_despawn(jinjo->marker);
@@ -76,7 +76,7 @@ static void RegisterJinjo_Init() {
     COND_VB_SHOULD(VB_PLAY_JINJO_ANIMATION_SOUNDS, EVENT_PRIORITY_NORMAL, IS_RANDO, {
         const RandoCheckId check = GetCheckOf(va_arg(args, Actor*));
         if (IsPlaced(check) && !RANDO_SAVE_CHECKS[check].eligible &&
-            !LooksTheSame(RANDO_SAVE_CHECKS[check].randoItemId, StaticData::Checks[check].randoItemId)) {
+            !LooksTheSame(GetShownItem(check), StaticData::Checks[check].randoItemId)) {
             *should = false;
         }
     });
