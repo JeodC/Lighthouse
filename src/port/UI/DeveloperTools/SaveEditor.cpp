@@ -5,7 +5,10 @@
 #include "port/FrameHost.h"
 #include "port/GameStatus.h"
 #include "port/Network/Anchor/Anchor.h"
+#include "port/Rando/ItemQueue/ItemQueue.h"
 #include "port/Rando/Rando.h"
+#include "port/Rando/ShuffleBehavior/Spots.h"
+#include "port/Rando/StaticData/StaticData.h"
 #include "port/UI/UIWidgets.hpp"
 #include "port/UI/Notification.h"
 #include "port/Save/Types.h"
@@ -294,6 +297,8 @@ void SaveEditor_DrawGeneralTab() {
 }
 
 void SaveEditor_DrawProgressTab() {
+    // The game thread can unload the file while this draws.
+    const RandoSaveData* rando = Rando::SaveData();
     if (ImGui::BeginChild("ProgressChild")) {
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
         for (auto& level : levelOrder) {
@@ -313,6 +318,8 @@ void SaveEditor_DrawProgressTab() {
                     std::string noteLabel = "##notes" + std::to_string(level);
 
                     ImGui::SameLine();
+                    // A randomizer file's score is the level's notes it owns, wherever they were.
+                    ImGui::BeginDisabled(rando != nullptr && rando->randoSaveOptions[RO_SHUFFLE_MUSIC_NOTES]);
                     if (UIWidgets::Checkbox(noteLabel.c_str(), &hasAllNotes,
                                             { .labelPosition = UIWidgets::LabelPositions::None })) {
                         Lighthouse::RunOnGameThread([level, hasAllNotes] {
@@ -320,14 +327,14 @@ void SaveEditor_DrawProgressTab() {
                             retention::setLevelNotesCollected(level, hasAllNotes);
                         });
                     }
+                    ImGui::EndDisabled();
                     ImGui::TableNextColumn();
                 }
 
                 if (world->jiggyCount > 0) {
                     ImGui::Text("Jiggies");
                     ImGui::TableNextColumn();
-                    // A tick would be a check in a randomizer file, and the editor counts its item too.
-                    ImGui::BeginDisabled(IS_RANDO);
+                    // In a randomizer file a tick marks the spot collected, and the counts follow the items received.
                     for (int i = world->jiggyStart; i < (world->jiggyStart + world->jiggyCount); i++) {
                         std::string labelStr = "##jiggy" + std::to_string(i);
                         bool isCollected = SaveEditor_IsJiggyCollected((jiggy_e)i);
@@ -342,7 +349,9 @@ void SaveEditor_DrawProgressTab() {
                                 if (SaveEditor_IsJiggyCollected((jiggy_e)i)) {
                                     jiggyscore_setCollected(i, false);
                                     func_8034798C();
-                                    item_set(ITEM_26_JIGGY_TOTAL, (curJiggyCount - 1));
+                                    if (!IS_RANDO) {
+                                        item_set(ITEM_26_JIGGY_TOTAL, (curJiggyCount - 1));
+                                    }
                                     if (level == (int)level_get()) {
                                         game_transitionToMapResettingLevel(gsworld_getMap(), gsworld_getExit(), 1);
                                     }
@@ -354,12 +363,13 @@ void SaveEditor_DrawProgressTab() {
                                     }
                                     Anchor::GetInstance()->SendPacket_CollectItem(ANCHOR_COLLECTIBLE_JIGGY, i);
                                     func_8034798C();
-                                    item_set(ITEM_26_JIGGY_TOTAL, (curJiggyCount + 1));
+                                    if (!IS_RANDO) {
+                                        item_set(ITEM_26_JIGGY_TOTAL, (curJiggyCount + 1));
+                                    }
                                 }
                             });
                         }
                     }
-                    ImGui::EndDisabled();
                 } else {
                     ImGui::TableNextColumn();
                 }
@@ -370,10 +380,9 @@ void SaveEditor_DrawProgressTab() {
                     ImGui::TableNextColumn();
                     int32_t tokenCount = world->mumboCount;
                     if (level == LEVEL_A_MAD_MONSTER_MANSION &&
-                        CVarGetInteger(CVAR_ENHANCEMENT("Fixes.MumboTokenMMM"), 0)) {
+                        (CVarGetInteger(CVAR_ENHANCEMENT("Fixes.MumboTokenMMM"), 0) || rando != nullptr)) {
                         tokenCount++;
                     }
-                    ImGui::BeginDisabled(IS_RANDO);
                     for (int i = 1; i <= tokenCount; i++) {
                         int32_t tokenId =
                             (i > world->mumboCount) ? MUMBOTOKEN_74_MMM_INSIDE_LOGGO : world->mumboStart + (i - 1);
@@ -392,15 +401,18 @@ void SaveEditor_DrawProgressTab() {
                                 int32_t curTokenCount = item_getCount(ITEM_1C_MUMBO_TOKEN);
                                 if (SaveEditor_IsMumboTokenCollected((mumbotoken_e)tokenId)) {
                                     mumboscore_set((mumbotoken_e)tokenId, false);
-                                    item_set(ITEM_1C_MUMBO_TOKEN, (curTokenCount - 1));
+                                    if (!IS_RANDO) {
+                                        item_set(ITEM_1C_MUMBO_TOKEN, (curTokenCount - 1));
+                                    }
                                 } else {
                                     mumboscore_set((mumbotoken_e)tokenId, true);
-                                    item_set(ITEM_1C_MUMBO_TOKEN, (curTokenCount + 1));
+                                    if (!IS_RANDO) {
+                                        item_set(ITEM_1C_MUMBO_TOKEN, (curTokenCount + 1));
+                                    }
                                 }
                             });
                         }
                     }
-                    ImGui::EndDisabled();
                 } else {
                     ImGui::TableNextColumn();
                 }
@@ -409,7 +421,6 @@ void SaveEditor_DrawProgressTab() {
                 if (world->honeycombCount > 0) {
                     ImGui::Text("Empty Honeycombs");
                     ImGui::TableNextColumn();
-                    ImGui::BeginDisabled(IS_RANDO);
                     for (int combId = world->honeycombStart; combId < (world->honeycombStart + world->honeycombCount);
                          combId++) {
                         std::string labelStr = "##comb" + std::to_string(combId);
@@ -428,7 +439,6 @@ void SaveEditor_DrawProgressTab() {
                             });
                         }
                     }
-                    ImGui::EndDisabled();
                 }
                 ImGui::EndTable();
             }
@@ -436,6 +446,79 @@ void SaveEditor_DrawProgressTab() {
         ImGui::PopStyleVar(1);
     }
     ImGui::EndChild();
+}
+
+static void SaveEditor_DrawRandoTab(const RandoSaveData& rando) {
+    static ImGuiTextFilter filter;
+    UIWidgets::PushStyleCombobox(THEME_COLOR);
+    filter.Draw("##filter", ImGui::GetContentRegionAvail().x);
+    UIWidgets::PopStyleCombobox();
+    if (!filter.IsActive()) {
+        ImGui::SameLine(18.0f);
+        ImGui::TextUnformatted("Search");
+    }
+
+    std::vector<RandoCheckId> shown;
+    for (int32_t id = RC_UNKNOWN + 1; id < RC_MAX; id++) {
+        const RandoItemId item = rando.randoSaveChecks[id].randoItemId;
+        const Rando::StaticData::RandoStaticCheck& check = Rando::StaticData::Checks[id];
+        if (item != RI_UNKNOWN &&
+            (filter.PassFilter(check.name) || filter.PassFilter(Rando::StaticData::Items[item].name) ||
+             filter.PassFilter(GameStatus_GetLevelName((enum level_e)check.levelId)))) {
+            shown.push_back((RandoCheckId)id);
+        }
+    }
+    if (ImGui::BeginTable("RandoChecksTable", 5, ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg)) {
+        ImGui::TableSetupScrollFreeze(0, 1);
+        ImGui::TableSetupColumn("Collected", ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableSetupColumn("Received", ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableSetupColumn("Level", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+        ImGui::TableSetupColumn("Check", ImGuiTableColumnFlags_WidthStretch, 3.0f);
+        ImGui::TableSetupColumn("Item", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+        ImGui::TableHeadersRow();
+        ImGuiListClipper clipper;
+        clipper.Begin((int)shown.size());
+        while (clipper.Step()) {
+            for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; row++) {
+                const RandoCheckId id = shown[row];
+                bool isCollected = Rando::ItemQueue::IsEligible(rando, id);
+                bool isReceived = rando.randoSaveChecks[id].received;
+                ImGui::PushID(id);
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                if (UIWidgets::Checkbox("##collected", &isCollected,
+                                        { .labelPosition = UIWidgets::LabelPositions::None })) {
+                    Lighthouse::RunOnGameThread([id, isCollected] {
+                        if (IS_RANDO) {
+                            Rando::ItemQueue::SetCollected(id, isCollected);
+                            if (isCollected) {
+                                Rando::RemoveSpot(id);
+                            }
+                        }
+                    });
+                }
+                ImGui::TableNextColumn();
+                // An item marked not given is given again, if its check is collected.
+                if (UIWidgets::Checkbox("##received", &isReceived,
+                                        { .labelPosition = UIWidgets::LabelPositions::None })) {
+                    Lighthouse::RunOnGameThread([id, isReceived] {
+                        if (IS_RANDO) {
+                            RANDO_SAVE_CHECKS[id].received = isReceived;
+                            Rando::ItemQueue::RequeueMissedItems();
+                        }
+                    });
+                }
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted(GameStatus_GetLevelName((enum level_e)Rando::StaticData::Checks[id].levelId));
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted(Rando::StaticData::Checks[id].name);
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted(Rando::StaticData::Items[rando.randoSaveChecks[id].randoItemId].name);
+                ImGui::PopID();
+            }
+        }
+        ImGui::EndTable();
+    }
 }
 
 void SaveEditor_DrawTabBar() {
@@ -451,6 +534,11 @@ void SaveEditor_DrawTabBar() {
         }
         if (ImGui::BeginTabItem("World Progress")) {
             SaveEditor_DrawProgressTab();
+            ImGui::EndTabItem();
+        }
+        const RandoSaveData* rando = Rando::SaveData();
+        if (rando != nullptr && ImGui::BeginTabItem("Rando")) {
+            SaveEditor_DrawRandoTab(*rando);
             ImGui::EndTabItem();
         }
         ImGui::EndTabBar();

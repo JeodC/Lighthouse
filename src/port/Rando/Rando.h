@@ -24,10 +24,14 @@ inline bool IsPlaced(RandoCheckId randoCheckId) {
 }
 
 bool IsShuffled(RandoCheckId randoCheckId);
+// A hash of a game's seed and what every check holds.
+uint32_t GetPlacementHash(const RandoSaveData& rando);
 uint32_t GetPlacementHash();
 // The Anchor room's game, or nullptr for none. A new rando file copies it instead of using the menu's seed and
 // settings.
 void SetRoomGame(const RandoSaveData* game);
+// GetPlacementHash of the room's game, or 0 without one.
+uint32_t GetRoomGameHash();
 
 // FNV-1a. std::hash differs between standard libraries.
 inline uint32_t Hash(std::string_view text) {

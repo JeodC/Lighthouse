@@ -340,6 +340,7 @@ public:
     void SendPacket_SetCheckStatus(s32 randoCheckId);
     void AdoptRemoteCheck(s32 randoCheckId, uint32_t clientId);
     void SendPacket_RequestRandoGame();
+    void SendPacket_RandoGame(uint32_t targetClientId);
     void SendPacket_ScopedFlag(u8 space, s16 index, u32 value, s32 count = 1);
     void SendPacket_RequestScopedState(GameMap map);
     void SendPacket_CollectItem(u8 kind, s32 id);

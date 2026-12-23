@@ -118,10 +118,13 @@ void Anchor::HandlePacket_UpdateRoomState(nlohmann::json& payload) {
     roomState.shareConsumables = payload["state"].value("shareConsumables", (u8)0);
     roomState.isRando = payload["state"].value("isRando", false);
     roomState.seed = payload["state"].value("seed", (int32_t)0);
-    // The owner's game is the room's (RandoGame.cpp).
-    Rando::SetRoomGame(nullptr);
-    if (roomState.isRando && roomState.ownerClientId != 0 && roomState.ownerClientId != ownClientId) {
-        SendPacket_RequestRandoGame();
+    // The owner's game is the room's (RandoGame.cpp). One already held is kept while the room is still set to it.
+    const bool isJoiner = roomState.isRando && roomState.ownerClientId != 0 && roomState.ownerClientId != ownClientId;
+    if (!isJoiner || (int32_t)Rando::GetRoomGameHash() != roomState.seed) {
+        Rando::SetRoomGame(nullptr);
+        if (isJoiner) {
+            SendPacket_RequestRandoGame();
+        }
     }
 
     CheckRandoRoomCompatibility();
@@ -159,6 +162,8 @@ void Anchor::CheckRandoRoomCompatibility() {
 
     if (msg.empty()) {
         lastWarnedRandoState.clear();
+        // A player who asked for the game while the owner wasn't in it got no answer.
+        SendPacket_RandoGame(0);
         return;
     }
 

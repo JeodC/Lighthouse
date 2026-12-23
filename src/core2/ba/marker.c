@@ -200,7 +200,8 @@ void __baMarker_resolveMusicNoteCollision(Prop *arg0) {
             timedFunc_set_1(0.75f, (GenFunction_1)progressDialog_showDialogMaskZero, FILEPROG_3_MUSIC_NOTE_TEXT);
         }
     }
-    fxSparkle_musicNote(arg0->position);
+//  fxSparkle_musicNote(arg0->position);
+    if (EventSystem_Should(VB_SHOW_COLLECT_SPARKLE, true, arg0, arg0->position)) fxSparkle_musicNote(arg0->position);
 }
 
 void __baMarker_8028BAB0(enum jiggy_e jiggy_id, s32 arg1, s32 arg2, s32 arg3){
@@ -621,7 +622,8 @@ void __baMarker_resolveCollision(Prop *other_prop){
                                 gcpausemenu_80314AC8(0);
                             }
                         }
-                        fxSparkle_emptyHoneycomb(&other_prop->actorProp.position_x);
+//                      fxSparkle_emptyHoneycomb(&other_prop->actorProp.position_x);
+                        if (EventSystem_Should(VB_SHOW_COLLECT_SPARKLE, true, other_prop, &other_prop->actorProp.position_x)) fxSparkle_emptyHoneycomb(&other_prop->actorProp.position_x);
                         marker_despawn(marker);
                     }
                 }
@@ -654,7 +656,8 @@ void __baMarker_resolveCollision(Prop *other_prop){
                     timedFunc_set_1(0.75f, (GenFunction_1)progressDialog_showDialogMaskZero, FILEPROG_A_HONEYCOMB_TEXT);
                     item_inc(ITEM_14_HEALTH);
                 }
-                fxSparkle_honeycomb(&other_prop->actorProp.position_x);
+//              fxSparkle_honeycomb(&other_prop->actorProp.position_x);
+                if (EventSystem_Should(VB_SHOW_COLLECT_SPARKLE, true, other_prop, &other_prop->actorProp.position_x)) fxSparkle_honeycomb(&other_prop->actorProp.position_x);
                 marker_despawn(marker);
                 break;
 
@@ -685,7 +688,8 @@ void __baMarker_resolveCollision(Prop *other_prop){
                     }
 //                  comusic_playTrack(COMUSIC_88_BIG_SNS_FANFARE);
                     if (EventSystem_Should(VB_PLAY_SNS_FANFARE, true)) comusic_playTrack(COMUSIC_88_BIG_SNS_FANFARE);
-                    FUNC_8030E624(SFX_114_BRICKWALL_BREAKING, 0.8f, 15000);
+//                  FUNC_8030E624(SFX_114_BRICKWALL_BREAKING, 0.8f, 15000);
+                    if (EventSystem_Should(VB_PLAY_SNS_EGG_BREAK, true)) FUNC_8030E624(SFX_114_BRICKWALL_BREAKING, 0.8f, 15000);
                     tmp_v0_2 = 3*(actor->actorTypeSpecificField - 1);
                     
                     tmp_f0 = 0.9f;\
@@ -736,7 +740,7 @@ void __baMarker_resolveCollision(Prop *other_prop){
                 break;
             case MARKER_168_ICE_KEY: //L8028CC7C
 //              sns_set_item_and_update_payload(SNS_ITEM_ICE_KEY, 0, 1);
-                if (EventSystem_Should(VB_ICE_KEY_PICKUP_COLLECT, true)) sns_set_item_and_update_payload(SNS_ITEM_ICE_KEY, 0, 1);
+                if (EventSystem_Should(VB_ICE_KEY_PICKUP_COLLECT, true, actor)) sns_set_item_and_update_payload(SNS_ITEM_ICE_KEY, 0, 1);
 //              comusic_playTrack(COMUSIC_88_BIG_SNS_FANFARE);
                 if (EventSystem_Should(VB_PLAY_SNS_FANFARE, true)) comusic_playTrack(COMUSIC_88_BIG_SNS_FANFARE);
 //              func_80324DBC(2.5f, ASSET_DB5_DIALOG_ICE_KEY_TEXT, 0x20, 0, 0, 0, 0);
@@ -783,7 +787,8 @@ void __baMarker_resolveCollision(Prop *other_prop){
                     coMusicPlayer_playMusic(COMUSIC_15_EXTRA_LIFE_COLLECTED, 0x7FFF);
                     timedFunc_set_1(1.5f, (GenFunction_1)progressDialog_showDialogMaskFour, FILEPROG_C_EXTRA_LIFE_TEXT);
                 }
-                fxSparkle_extraLife(&other_prop->actorProp.position_x);
+//              fxSparkle_extraLife(&other_prop->actorProp.position_x);
+                if (EventSystem_Should(VB_SHOW_COLLECT_SPARKLE, true, other_prop, &other_prop->actorProp.position_x)) fxSparkle_extraLife(&other_prop->actorProp.position_x);
 //              item_inc(ITEM_16_LIFE);
                 if (EventSystem_Should(VB_GIVE_EXTRA_LIFE, true, other_prop)) item_inc(ITEM_16_LIFE);
                 CALL_EVENT(OnConsumableCollected, other_prop);

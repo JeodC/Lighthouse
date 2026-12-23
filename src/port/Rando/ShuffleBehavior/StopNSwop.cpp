@@ -4,6 +4,8 @@
  *  it off they are the vanilla game's, locked until the sandcastle's codes. A
  *  Stop 'N' Swop Hunt opens them whether or not they're shuffled.
  *
+ *  An egg's spot that showed another item skips the egg's break and burst.
+ *
  *  The global save isn't written. Every file shares it.
  */
 
@@ -30,10 +32,7 @@ static RandoItemId GetItem(int32_t snsItem) {
     return RI_UNKNOWN;
 }
 
-static void Collect(RandoCheckId randoCheckId) {
-    RANDO_SAVE_CHECKS[randoCheckId].eligible = true;
-    ItemQueue::AddCheck(randoCheckId);
-}
+static bool sShowedAnotherItem;
 
 static void RegisterStopNSwop_Init() {
     const bool isPlaced = IS_RANDO && (RANDO_SAVE_OPTIONS[RO_SHUFFLE_STOP_N_SWOP] ||
@@ -55,11 +54,24 @@ static void RegisterStopNSwop_Init() {
             return;
         }
         if (mapCheck == SNS_MAP_CHECK_PICKUP) {
-            Collect(check);
+            ItemQueue::SetCollected(check, true);
+            sShowedAnotherItem = PlayShownItemCollected(check, egg->position);
         } else if (RANDO_SAVE_CHECKS[check].eligible) {
             marker_despawn(egg->marker);
         }
         *should = false;
+    });
+
+    COND_VB_SHOULD(VB_PLAY_SNS_EGG_BREAK, EVENT_PRIORITY_NORMAL, isPlaced, {
+        if (sShowedAnotherItem) {
+            *should = false;
+        }
+    });
+
+    COND_HOOK(OnSnsEggBurst, EVENT_PRIORITY_NORMAL, isPlaced, [](IEvent* event) {
+        if (sShowedAnotherItem) {
+            *((OnSnsEggBurst*)event)->passes = 0;
+        }
     });
 
     COND_VB_SHOULD(VB_SNS_EGG_PICKUP_DIALOG, EVENT_PRIORITY_NORMAL, isPlaced, { *should = false; });
@@ -70,7 +82,8 @@ static void RegisterStopNSwop_Init() {
                    { *should = RANDO_SAVE_CHECKS[RC_FP_SNS_ICE_KEY].eligible; });
 
     COND_VB_SHOULD(VB_ICE_KEY_PICKUP_COLLECT, EVENT_PRIORITY_NORMAL, isPlaced, {
-        Collect(RC_FP_SNS_ICE_KEY);
+        ItemQueue::SetCollected(RC_FP_SNS_ICE_KEY, true);
+        PlayShownItemCollected(RC_FP_SNS_ICE_KEY, va_arg(args, Actor*)->position);
         *should = false;
     });
 

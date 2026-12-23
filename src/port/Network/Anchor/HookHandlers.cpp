@@ -442,10 +442,11 @@ void Anchor::RegisterHooks() {
 
         if (Anchor_IsWorldSyncActive() && anchor->IsSaveLoaded()) {
             anchor->FlushPendingJiggySpawns();
-            if (!anchor->hasCheckedRandoCompat) {
-                anchor->CheckRandoRoomCompatibility();
-                anchor->hasCheckedRandoCompat = true;
-            }
+        }
+        // Outside world sync too: a randomizer room needs its owner's file and game.
+        if (anchor->IsSaveLoaded() && !anchor->hasCheckedRandoCompat) {
+            anchor->CheckRandoRoomCompatibility();
+            anchor->hasCheckedRandoCompat = true;
         }
     });
 

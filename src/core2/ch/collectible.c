@@ -95,7 +95,8 @@ bool chCollectible_collectItem(Actor* actor, enum file_progress_e arg1, enum ass
 s32 chCollectible_collectEgg(ActorProp *arg0){
     Actor *actPtr = NULL;
     if(arg0 != NULL){
-        fxSparkle_blueEgg(&arg0->position_x);
+//      fxSparkle_blueEgg(&arg0->position_x);
+        if (EventSystem_Should(VB_SHOW_COLLECT_SPARKLE, true, (Prop *)arg0, &arg0->position_x)) fxSparkle_blueEgg(&arg0->position_x);
         if(arg0->isActorProp)
             actPtr = marker_getActor(arg0->marker);
     }

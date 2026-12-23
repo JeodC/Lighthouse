@@ -1,7 +1,6 @@
 #include "port/Network/Anchor/Anchor.h"
 #include <nlohmann/json.hpp>
 #include <libultraship/libultraship.h>
-#include <spdlog/fmt/fmt.h>
 
 #include "port/Rando/ItemQueue/ItemQueue.h"
 #include "port/Rando/Rando.h"
@@ -40,16 +39,15 @@ void Anchor::AdoptRemoteCheck(s32 randoCheckId, uint32_t clientId) {
         return;
     }
     const bool wasCollected = Rando::ItemQueue::IsEligible(check);
-    Rando::ItemQueue::AdoptCheck(check);
+    ApplyRemote([&] { Rando::ItemQueue::AdoptCheck(check); });
     Rando::RemoveSpot(check);
 
     if (!wasCollected && Rando::IsShuffled(check) && ShouldShowNotifications() &&
         CVarGetInteger(CVAR_RANDOMIZER_SETTING("RandoNotifications"), 1)) {
-        const Rando::StaticData::RandoStaticItem& item = Rando::StaticData::Items[RANDO_SAVE_CHECKS[check].randoItemId];
         Notification::Emit({
             .prefix = GetClientName(clientId),
             .message = "collected",
-            .suffix = fmt::format("{}{}{}", item.article, *item.article ? " " : "", item.name),
+            .suffix = Rando::StaticData::GetNameWithArticle(RANDO_SAVE_CHECKS[check].randoItemId),
         });
     }
 }

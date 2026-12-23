@@ -3,28 +3,54 @@
  *  place, with the item's spin or idle animation.
  *
  *  A move is drawn as a miniature Bottles and a transformation as a miniature
- *  Mumbo.
+ *  Mumbo. Mumbo is the opening concert's model (0x3B1, unnamed in enums.h)
+ *  playing one of his three instruments, picked by the file's seed and the
+ *  transformation. Each instrument has a part of the concert's one animation,
+ *  played forward and back, and a model part shown with it. His eyes are shut
+ *  for the saxophone and the violin.
  *
- *  A Jinjo turns to the player.
+ *  The ice key and the Stop 'N' Swop eggs are drawn at half their size, the
+ *  key lifted. At full size they don't fit another item's spot.
+ *
+ *  Miniatures face the camera. The concert's Mumbo was made to be seen from
+ *  the front. A Jinjo turns to the player.
  *
  *  An item's assets are held until the game frees its actors, and items with
  *  the same idle share one animation that's stepped once a frame. That hook is
  *  always on. A reset turns IS_RANDO off before the actors are freed.
+ *
+ *  A character's item speaks when it's given (PlayItemVoice), in the voice of
+ *  its zoombox portrait.
  */
 
 #include "DrawItem.h"
 
+#include <algorithm>
 #include <cmath>
 #include <iterator>
 #include <vector>
 
 #include "port/Enhancements/Events/Hooks/Events.h"
+#include "port/Rando/Rando.h"
 #include "port/Rando/StaticData/StaticData.h"
 #include "port/ShipInit.hpp"
 
 extern "C" {
-#include "core2/code_C31A0.h"
+#include "core2/gc/zoombox.h"
 #include "core2/modelRender.h"
+
+struct gczoomboxSfx {
+    s16 sfx_id;
+    s16 unk2;
+    f32 pitch;
+};
+struct gczoomboxPortraitInfo {
+    s16 spite_id;
+    s8 unk2;
+    s8 unk3;
+    gczoomboxSfx soundInfo[5];
+};
+extern gczoomboxPortraitInfo D_8036C6C0[];
 
 void actor_postdrawMethod(ActorMarker* marker);
 void func_803257A4(ActorMarker* marker);
@@ -45,25 +71,60 @@ struct Look {
     f32 spin;
     enum asset_e idle;
     f32 idleDuration;
+    f32 rise;
+    f32 idleStart;
+    f32 idleEnd;
 };
 
 constexpr f32 kJiggySpin = 230.0f;
 constexpr f32 kHoneycombSpin = 200.0f;
 constexpr f32 kSnsEggSpin = 42.0f;
+constexpr f32 kSnsEggScale = 0.5f;
 constexpr s32 kSnsEggColors = 6;
 constexpr f32 kIceKeySpin = 60.0f;
+constexpr f32 kIceKeyScale = 0.5f;
+constexpr f32 kIceKeyRise = -50.0f;
 constexpr f32 kNoteScale = 0.42857143f;
 constexpr f32 kExtraLifeScale = 0.8f;
 constexpr f32 kPropDrawDistance = 3700.0f;
 constexpr f32 kBottlesScale = 0.8f;
 constexpr f32 kBottlesIdleDuration = 7.0f;
+constexpr f32 kBottlesRise = 30.0f;
 constexpr f32 kJinjoRestDuration = 1000000.0f;
 constexpr f32 kJinjoCallDuration = 1.5f;
 constexpr f32 kJinjoCallChance = 0.015f;
 constexpr f32 kJinjoCallSoundAt = 0.2f;
 constexpr f32 kJinjoVision = 55.0f;
-constexpr f32 kMumboScale = 0.35f;
-constexpr f32 kMumboIdleDuration = 6.67f;
+constexpr enum asset_e kConcertMumboModel = (enum asset_e)0x3B1;
+constexpr f32 kConcertMumboScale = 0.2f;
+constexpr f32 kConcertSeconds = 20.0f;
+constexpr s32 kConcertMumboEyes = 1;
+constexpr s32 kConcertMumboEyesOpen = 1;
+constexpr s32 kConcertMumboEyesShut = 4;
+constexpr s32 kPlayBackwards = 0;
+
+struct Instrument {
+    f32 start;
+    f32 end;
+    s32 part;
+    f32 rise;
+    s32 eyes;
+};
+
+static constexpr Instrument kMumbosInstruments[] = {
+    { 0.06f, 0.30f, 6, 0.0f, kConcertMumboEyesShut },
+    { 0.36f, 0.60f, 7, -10.0f, kConcertMumboEyesOpen },
+    { 0.72f, 0.97f, 5, 0.0f, kConcertMumboEyesShut },
+};
+
+static const Instrument& GetInstrument(const StaticData::RandoStaticItem& transformation) {
+    return kMumbosInstruments[(Hash(SaveData()->seed) + transformation.param) % std::size(kMumbosInstruments)];
+}
+
+constexpr s32 kVoiceSounds = 4;
+constexpr f32 kVoiceGap = 4.0f / 30.0f;
+constexpr f32 kVoicePitchDrop = 0.2f;
+constexpr f32 kVoicePitchLowest = 0.1f;
 
 static constexpr enum asset_e kJinjoModels[] = {
     ASSET_3C0_MODEL_JINJO_BLUE, ASSET_3C2_MODEL_JINJO_GREEN,  ASSET_3BC_MODEL_JINJO_ORANGE,
@@ -82,14 +143,17 @@ static Look GetLook(RandoItemId randoItemId) {
         case RITYPE_JINJO:
             return { kJinjoModels[item.param], false, 1.0f, 0.0f, ASSET_2D_ANIM_JINJO_IDLE, kJinjoRestDuration };
         case RITYPE_ABILITY:
-            return { ASSET_387_MODEL_BOTTLES, false, kBottlesScale, 0.0f, ASSET_13B_ANIM_BOTTLES_IDLE,
-                     kBottlesIdleDuration };
-        case RITYPE_TRANSFORMATION:
-            return { ASSET_3C6_MODEL_MUMBO, false, kMumboScale, 0.0f, ASSET_6C_ANIM_MUMBO_IDLE, kMumboIdleDuration };
+            return { ASSET_387_MODEL_BOTTLES, false,       kBottlesScale, 0.0f, ASSET_13B_ANIM_BOTTLES_IDLE,
+                     kBottlesIdleDuration,    kBottlesRise };
+        case RITYPE_TRANSFORMATION: {
+            const Instrument& instrument = GetInstrument(item);
+            return { kConcertMumboModel, false,           kConcertMumboScale, 0.0f,          ASSET_79_ANIM_unk,
+                     kConcertSeconds,    instrument.rise, instrument.start,   instrument.end };
+        }
         case RITYPE_ICE_KEY:
-            return { ASSET_50C_MODEL_ICE_KEY, false, 1.0f, kIceKeySpin };
+            return { ASSET_50C_MODEL_ICE_KEY, false, kIceKeyScale, kIceKeySpin, (enum asset_e)0, 0.0f, kIceKeyRise };
         case RITYPE_SNS_EGG:
-            return { ASSET_50D_MODEL_SNS_EGG, false, 1.0f, (item.param & 1) ? -kSnsEggSpin : kSnsEggSpin };
+            return { ASSET_50D_MODEL_SNS_EGG, false, kSnsEggScale, (item.param & 1) ? -kSnsEggSpin : kSnsEggSpin };
         case RITYPE_MUMBO_TOKEN:
             return { ASSET_41A_SPRITE_MUMBO_TOKEN, true, 1.0f, 0.0f };
         case RITYPE_MUSIC_NOTE:
@@ -126,6 +190,30 @@ static Loaded& Load(RandoItemId randoItemId, const Look& look) {
 
 bool CanDrawItem(RandoItemId randoItemId) {
     return GetLook(randoItemId).asset != 0;
+}
+
+void PlayItemVoice(RandoItemId randoItemId) {
+    s32 speaker;
+    switch (StaticData::Items[randoItemId].randoItemType) {
+        case RITYPE_ABILITY:
+            speaker = ZOOMBOX_SPRITE_F_BOTTLES;
+            break;
+        case RITYPE_TRANSFORMATION:
+            speaker = ZOOMBOX_SPRITE_10_MUMBO;
+            break;
+        default:
+            return;
+    }
+    const gczoomboxSfx* sounds = D_8036C6C0[speaker].soundInfo;
+    for (s32 i = 0; i < kVoiceSounds; i++) {
+        s32 index;
+        do {
+            index = randi2(0, (s32)std::size(D_8036C6C0[speaker].soundInfo));
+        } while (sounds[index].unk2 == 0);
+        const f32 pitch = sounds[index].pitch;
+        timed_playSfx(i * kVoiceGap, (enum sfx_e)sounds[index].sfx_id,
+                      randf2(std::max(pitch - kVoicePitchDrop, kVoicePitchLowest), pitch), sounds[index].unk2);
+    }
 }
 
 bool LooksTheSame(RandoItemId a, RandoItemId b) {
@@ -198,6 +286,7 @@ static s32 GetSpriteFrame(const BKSprite* sprite, const Prop* prop, bool* isMirr
 
 struct Idle {
     enum asset_e animation;
+    f32 start;
     AnimCtrl* ctrl;
     s32 frame;
     bool isCalling;
@@ -207,10 +296,15 @@ struct Idle {
 
 static std::vector<Idle> sIdles;
 
-static void Play(AnimCtrl* ctrl, enum asset_e animation, f32 duration, enum anctrl_playback_e playback) {
+static void Play(AnimCtrl* ctrl, enum asset_e animation, f32 duration, enum anctrl_playback_e playback,
+                 f32 start = 0.0f, f32 end = 0.0f) {
     anctrl_reset(ctrl);
     anctrl_setIndex(ctrl, animation);
     anctrl_setDuration(ctrl, duration);
+    if (end != 0.0f) {
+        anctrl_setSubRange(ctrl, start, end);
+        anctrl_setStart(ctrl, start);
+    }
     anctrl_setPlaybackType(ctrl, playback);
     _anctrl_start(ctrl, __FILE__, __LINE__);
 }
@@ -239,18 +333,28 @@ static void StepWaitingJinjo(Idle& idle, const Look& look, f32* position) {
 static void SetPose(const Look& look, bool isJinjo, f32* position) {
     Idle* idle = nullptr;
     for (Idle& known : sIdles) {
-        if (known.animation == look.idle) {
+        if (known.animation == look.idle && known.start == look.idleStart) {
             idle = &known;
         }
     }
     if (idle == nullptr) {
-        idle = &sIdles.emplace_back(Idle{ look.idle, anctrl_new(0), globalTimer_getTime() - 1 });
-        Play(idle->ctrl, look.idle, look.idleDuration, ANIMCTRL_LOOP);
+        idle = &sIdles.emplace_back(Idle{ look.idle, look.idleStart, anctrl_new(0), globalTimer_getTime() - 1 });
+        Play(idle->ctrl, look.idle, look.idleDuration, look.idleEnd != 0.0f ? ANIMCTRL_SUBRANGE_LOOP : ANIMCTRL_LOOP,
+             look.idleStart, look.idleEnd);
     }
     if (idle->frame != globalTimer_getTime()) {
         idle->frame = globalTimer_getTime();
         if (isJinjo) {
             StepWaitingJinjo(*idle, look, position);
+        }
+        if (look.idleEnd != 0.0f) {
+            const f32 timer = anctrl_getAnimTimer(idle->ctrl);
+            const f32 step = time_getDelta() / look.idleDuration;
+            if (timer + step >= look.idleEnd) {
+                anctrl_setDirection(idle->ctrl, kPlayBackwards);
+            } else if (timer - step <= look.idleStart) {
+                anctrl_setDirection(idle->ctrl, mvmt_dir_forwards);
+            }
         }
         anctrl_update(idle->ctrl);
         anim_update(anctrl_getAnimPtr(idle->ctrl));
@@ -274,15 +378,9 @@ struct Place {
 static void Draw(RandoItemId randoItemId, const Place& place, Gfx** gfx, Mtx** mtx) {
     const Look look = GetLook(randoItemId);
     Loaded& loaded = Load(randoItemId, look);
-    f32 position[3] = { place.position[0], place.position[1], place.position[2] };
+    f32 position[3] = { place.position[0], place.position[1] - look.rise, place.position[2] };
     if (place.isLifted && look.isSprite != place.isSprite) {
         position[1] += look.isSprite ? -D_8036E58C[1] : D_8036E58C[1];
-    }
-    Vec3fArray* refPoints = place.marker != nullptr ? place.marker->unk44 : nullptr;
-    if ((uintptr_t)refPoints > 1) {
-        for (s32 point = 5; point <= 8; point++) {
-            vec3fArray_set_vec3f(refPoints, point, position);
-        }
     }
     if (look.isSprite) {
         modelRender_reset();
@@ -323,9 +421,6 @@ static void Draw(RandoItemId randoItemId, const Place& place, Gfx** gfx, Mtx** m
         modelRender_setAlpha(place.alpha);
     }
     modelRender_setDepthMode(place.depthMode);
-    if ((uintptr_t)refPoints > 1) {
-        modelRender_setRefPoints(refPoints);
-    }
     if (sSpinFrame != globalTimer_getTime()) {
         sSpinFrame = globalTimer_getTime();
         sSpinTime += time_getDelta();
@@ -333,9 +428,13 @@ static void Draw(RandoItemId randoItemId, const Place& place, Gfx** gfx, Mtx** m
     f32 rotation[3] = { 0.0f, (f32)std::fmod(sSpinTime * look.spin + position[0] + position[2], 360.0), 0.0f };
     const StaticData::RandoStaticItem& item = StaticData::Items[randoItemId];
     if (look.idle != 0) {
-        f32 player[3];
-        player_getPosition(player);
-        func_80257F18(position, player, &rotation[1]);
+        f32 target[3];
+        if (item.randoItemType == RITYPE_JINJO) {
+            player_getPosition(target);
+        } else {
+            viewport_getPosition_vec3f(target);
+        }
+        func_80257F18(position, target, &rotation[1]);
         SetPose(look, item.randoItemType == RITYPE_JINJO, position);
     }
     if (item.randoItemType == RITYPE_SNS_EGG) {
@@ -345,6 +444,12 @@ static void Draw(RandoItemId randoItemId, const Place& place, Gfx** gfx, Mtx** m
     } else if (item.randoItemType == RITYPE_ABILITY) {
         modelRender_setAppendageVisibility(3, 0);
         modelRender_setAppendageVisibility(4, 0);
+    } else if (item.randoItemType == RITYPE_TRANSFORMATION) {
+        const Instrument& instrument = GetInstrument(item);
+        modelRender_setAppendageVisibility(kConcertMumboEyes, instrument.eyes);
+        for (const Instrument& other : kMumbosInstruments) {
+            modelRender_setAppendageVisibility(other.part, other.part == instrument.part);
+        }
     }
     modelRender_draw(gfx, mtx, position, rotation, look.scale, place.isLifted ? D_8036E580 : nullptr, loaded.model);
 }
@@ -371,6 +476,12 @@ void DrawItem(RandoItemId randoItemId, const Prop* spriteProp, Gfx** gfx, Mtx** 
            false,
            0xFF,
            MODEL_RENDER_DEPTH_FULL },
+         gfx, mtx);
+}
+
+void DrawItem(RandoItemId randoItemId, const f32 position[3], Gfx** gfx, Mtx** mtx) {
+    Draw(randoItemId,
+         { { position[0], position[1], position[2] }, nullptr, nullptr, false, false, 0xFF, MODEL_RENDER_DEPTH_FULL },
          gfx, mtx);
 }
 

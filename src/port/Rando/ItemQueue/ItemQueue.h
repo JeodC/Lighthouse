@@ -12,9 +12,13 @@ namespace ItemQueue {
 
 int32_t GetReceivedCount(RandoItemType randoItemType, int32_t levelId);
 int32_t GetReceivedCount(RandoItemId randoItemId);
+// For the render thread, which passes the save it started drawing.
+bool IsEligible(const RandoSaveData& rando, RandoCheckId randoCheckId);
 bool IsEligible(RandoCheckId randoCheckId);
 void AddCheck(RandoCheckId randoCheckId);
 void RequeueMissedItems();
+// Collecting a check's spot gives what it holds. Clearing it, from the Save Editor, doesn't take the item back.
+void SetCollected(RandoCheckId randoCheckId, bool collected);
 
 // Marks a check collected and gives its item quietly: no jig, texts or fanfare. A trap is skipped.
 void AdoptCheck(RandoCheckId randoCheckId);

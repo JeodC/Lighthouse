@@ -183,35 +183,53 @@ void Collect(State& state, RandoItemId randoItemId) {
 
 std::bitset<RC_MAX> Sweep(State& state, const Placement& placement, const std::bitset<RC_MAX>& counted) {
     std::bitset<RC_MAX> reached;
+    std::bitset<RR_MAX> finished;
     state.regions.set(kStartRegion);
     for (bool changed = true; changed;) {
         changed = false;
         for (int32_t id = RR_UNKNOWN + 1; id < RR_MAX; id++) {
-            if (!state.regions[id]) {
+            if (!state.regions[id] || finished[id]) {
                 continue;
             }
             const Region& region = Regions[id];
+            bool isFinished = true;
             for (const ConnectionRule& connection : region.connections) {
-                if (!state.regions[connection.randoRegionId] && connection.rule(state)) {
+                if (state.regions[connection.randoRegionId]) {
+                    continue;
+                }
+                if (connection.rule(state)) {
                     state.regions.set(connection.randoRegionId);
                     changed = true;
+                } else {
+                    isFinished = false;
                 }
             }
             for (const EventRule& event : region.events) {
-                if (!state.events[event.randoEventId] && event.rule(state)) {
+                if (state.events[event.randoEventId]) {
+                    continue;
+                }
+                if (event.rule(state)) {
                     state.events.set(event.randoEventId);
                     changed = true;
+                } else {
+                    isFinished = false;
                 }
             }
             for (const CheckRule& check : region.checks) {
-                if (!reached[check.randoCheckId] && check.rule(state)) {
+                if (reached[check.randoCheckId]) {
+                    continue;
+                }
+                if (check.rule(state)) {
                     reached.set(check.randoCheckId);
                     if (counted[check.randoCheckId] && placement[check.randoCheckId] != RI_UNKNOWN) {
                         Collect(state, placement[check.randoCheckId]);
                     }
                     changed = true;
+                } else {
+                    isFinished = false;
                 }
             }
+            finished[id] = isFinished;
         }
     }
     return reached;

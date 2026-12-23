@@ -29,6 +29,13 @@ struct State {
     std::bitset<TRANSFORM_7_WISHWASHY + 1> transformations;
     std::bitset<RA_MAX> events;
     std::bitset<RR_MAX> regions;
+
+    // Written out: GCC 9 doesn't support defaulted comparisons.
+    bool operator==(const State& other) const {
+        return abilities == other.abilities && jiggies == other.jiggies && notes == other.notes &&
+               tokens == other.tokens && jinjos == other.jinjos && transformations == other.transformations &&
+               events == other.events && regions == other.regions;
+    }
 };
 
 using Rule = bool (*)(const State& state);

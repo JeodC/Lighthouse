@@ -75,16 +75,24 @@ bool IsShuffled(RandoCheckId randoCheckId) {
     return StaticData::IsShuffledBy(RANDO_SAVE_OPTIONS, randoCheckId);
 }
 
-uint32_t GetPlacementHash() {
-    uint32_t hash = Hash(SaveData()->seed);
-    for (const RandoSaveCheck& check : SaveData()->randoSaveChecks) {
+uint32_t GetPlacementHash(const RandoSaveData& rando) {
+    uint32_t hash = Hash(rando.seed);
+    for (const RandoSaveCheck& check : rando.randoSaveChecks) {
         hash = (hash ^ (uint32_t)check.randoItemId) * 16777619u;
     }
     return hash;
 }
 
+uint32_t GetPlacementHash() {
+    return GetPlacementHash(*SaveData());
+}
+
 void SetRoomGame(const RandoSaveData* game) {
     sRoomGame = game != nullptr ? std::optional(*game) : std::nullopt;
+}
+
+uint32_t GetRoomGameHash() {
+    return sRoomGame ? GetPlacementHash(*sRoomGame) : 0;
 }
 
 static std::string GetSeed() {

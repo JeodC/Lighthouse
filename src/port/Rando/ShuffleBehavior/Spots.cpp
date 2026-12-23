@@ -2,8 +2,18 @@
  *  What a check's spot is and how it looks: the check an actor belongs to, the
  *  item a spot shows, and taking a collected check's spot out of the map.
  *
- *  A spot that waits is drawn as what it holds. A trap is drawn as the item of
- *  another shuffled check, the same one every time.
+ *  A spot that waits is drawn as what it holds, without the spot's shine, and
+ *  leaves that item's sparkles or a Jinjo's flight when it's collected. A trap
+ *  is drawn as the item of another shuffled check, the same one every time.
+ *
+ *  A spot that appears makes the sound of what it shows: a jiggy's spot that
+ *  shows another item gets a ding, and a honeycomb's that shows a jiggy gets
+ *  the jiggy's jingle. Anchor turns the honeycomb switch's ding off out of
+ *  earshot, and this listener runs after it (EVENT_PRIORITY_HIGH).
+ *
+ *  Mumbo's payment doesn't have a spot in the map. What it holds falls as an
+ *  extra life's actor (Mumbo.cpp), drawn as the item unless that's an extra
+ *  life.
  */
 
 #include "Spots.h"
@@ -63,7 +73,8 @@ RandoCheckId GetCheckOf(Actor* actor) {
         case MARKER_5C_JINJO_ORANGE:
         case MARKER_5D_JINJO_PINK:
         case MARKER_5E_JINJO_YELLOW:
-            return GetJinjoCheck(level_get(), actor->marker->id - MARKER_5A_JINJO_BLUE);
+            return IsFlyingOff(actor) ? RC_UNKNOWN
+                                      : GetJinjoCheck(level_get(), actor->marker->id - MARKER_5A_JINJO_BLUE);
         case MARKER_5F_MUSIC_NOTE:
         case MARKER_60_BLUE_EGG_COLLECTIBLE:
         case MARKER_61_EXTRA_LIFE:
@@ -117,18 +128,134 @@ void RemoveSpot(RandoCheckId randoCheckId) {
     }
 }
 
+bool ShowsAnotherItem(RandoCheckId randoCheckId) {
+    if (!IsPlaced(randoCheckId)) {
+        return false;
+    }
+    const StaticData::RandoStaticCheck& check = StaticData::Checks[randoCheckId];
+    const RandoItemId own = check.randoCheckType == RCTYPE_MUMBO_PAYMENT ? RI_EXTRA_LIFE : check.randoItemId;
+    const RandoItemId shown = GetShownItem(randoCheckId);
+    return !LooksTheSame(shown, own) && CanDrawItem(shown);
+}
+
+bool PlayShownItemCollected(RandoCheckId randoCheckId, const f32 position[3]) {
+    if (!ShowsAnotherItem(randoCheckId)) {
+        return false;
+    }
+    const StaticData::RandoStaticItem& shown = StaticData::Items[GetShownItem(randoCheckId)];
+    s16 at[3] = { (s16)position[0], (s16)position[1], (s16)position[2] };
+    switch (shown.randoItemType) {
+        case RITYPE_JINJO:
+            FlyJinjoOff(shown.randoItemId, position);
+            break;
+        case RITYPE_MUSIC_NOTE:
+            fxSparkle_musicNote(at);
+            break;
+        case RITYPE_BLUE_EGG:
+            fxSparkle_blueEgg(at);
+            break;
+        case RITYPE_EMPTY_HONEYCOMB:
+            fxSparkle_emptyHoneycomb(at);
+            break;
+        case RITYPE_HONEYCOMB:
+            fxSparkle_honeycomb(at);
+            break;
+        case RITYPE_EXTRA_LIFE:
+            fxSparkle_extraLife(at);
+            break;
+        case RITYPE_MUMBO_TOKEN:
+            fxSparkle_mumboToken(at);
+            break;
+        default:
+            break;
+    }
+    return true;
+}
+
+static bool AppearsAsJiggy(RandoCheckId randoCheckId) {
+    if (!IsPlaced(randoCheckId)) {
+        return false;
+    }
+    const RandoItemId shown =
+        ShowsAnotherItem(randoCheckId) ? GetShownItem(randoCheckId) : StaticData::Checks[randoCheckId].randoItemId;
+    return StaticData::Items[shown].randoItemType == RITYPE_JIGGY;
+}
+
+static bool GetsDing(s32 jiggyId) {
+    const RandoCheckId check = StaticData::GetCheckByFlag(RCTYPE_JIGGY, jiggyId);
+    return IsPlaced(check) && !AppearsAsJiggy(check);
+}
+
+static void PlayJiggyJingle() {
+    coMusicPlayer_playMusic(COMUSIC_3D_JIGGY_SPAWN, 28000);
+}
+
+static bool IsDrawnAsAnotherItem(RandoCheckId randoCheckId) {
+    if (!ShowsAnotherItem(randoCheckId)) {
+        return false;
+    }
+    return StaticData::Checks[randoCheckId].randoCheckType == RCTYPE_MUMBO_PAYMENT ||
+           !ItemQueue::IsEligible(randoCheckId);
+}
+
 static void RegisterSpots_Init() {
     COND_VB_SHOULD(VB_DRAW_ACTOR_MODEL, EVENT_PRIORITY_NORMAL, IS_RANDO, {
         Actor* actor = marker_getActor(va_arg(args, ActorMarker*));
         Gfx** gfx = va_arg(args, Gfx**);
         Mtx** mtx = va_arg(args, Mtx**);
         const RandoCheckId check = GetCheckOf(actor);
-        if (IsPlaced(check) && !ItemQueue::IsEligible(check)) {
-            const RandoItemId item = GetShownItem(check);
-            if (!LooksTheSame(item, StaticData::Checks[check].randoItemId) && CanDrawItem(item)) {
-                DrawItem(item, actor, gfx, mtx);
-                *should = false;
-            }
+        if (IsDrawnAsAnotherItem(check)) {
+            DrawItem(GetShownItem(check), actor, gfx, mtx);
+            *should = false;
+        }
+    });
+
+    COND_VB_SHOULD(VB_JIGGY_SHINE, EVENT_PRIORITY_NORMAL, IS_RANDO, {
+        if (*should && IsDrawnAsAnotherItem(GetCheckOf(va_arg(args, Actor*)))) {
+            *should = false;
+        }
+    });
+
+    COND_VB_SHOULD(VB_COLLECTIBLE_SHINE, EVENT_PRIORITY_NORMAL, IS_RANDO, {
+        if (*should && IsDrawnAsAnotherItem(GetCheckOf(va_arg(args, Actor*)))) {
+            *should = false;
+        }
+    });
+
+    COND_VB_SHOULD(VB_PLAY_JIGGY_SPAWN_JINGLE, EVENT_PRIORITY_NORMAL, IS_RANDO, {
+        if (GetsDing(va_arg(args, s32))) {
+            coMusicPlayer_playMusic(COMUSIC_2B_DING_B, 28000);
+            *should = false;
+        }
+    });
+
+    COND_HOOK(OnJiggySpawnJingle, EVENT_PRIORITY_NORMAL, IS_RANDO, [](IEvent* event) {
+        auto* ev = (OnJiggySpawnJingle*)event;
+        if (GetsDing(ev->jiggyId)) {
+            *ev->jingle = COMUSIC_2B_DING_B;
+        }
+    });
+
+    COND_VB_SHOULD(VB_SWITCH_HONEYCOMB_DING, EVENT_PRIORITY_HIGH, IS_RANDO, {
+        if (*should && AppearsAsJiggy(StaticData::GetCheckByFlag(RCTYPE_EMPTY_HONEYCOMB, va_arg(args, s32)))) {
+            PlayJiggyJingle();
+            *should = false;
+        }
+    });
+
+    COND_HOOK(OnHoneycombDropSpawn, EVENT_PRIORITY_NORMAL, IS_RANDO, [](IEvent* event) {
+        if (AppearsAsJiggy(
+                StaticData::GetCheckByFlag(RCTYPE_EMPTY_HONEYCOMB, ((OnHoneycombDropSpawn*)event)->honeycombId))) {
+            PlayJiggyJingle();
+        }
+    });
+
+    COND_VB_SHOULD(VB_SHOW_COLLECT_SPARKLE, EVENT_PRIORITY_NORMAL, IS_RANDO, {
+        const RandoCheckId check = GetCheckOf(va_arg(args, Prop*));
+        const s16* at = va_arg(args, s16*);
+        const f32 position[3] = { (f32)at[0], (f32)at[1], (f32)at[2] };
+        if (IsPlaced(check) && !RANDO_SAVE_CHECKS[check].received && PlayShownItemCollected(check, position)) {
+            *should = false;
         }
     });
 }

@@ -6,27 +6,10 @@
 
 #include "DialogText.h"
 
-#include <algorithm>
-#include <cctype>
 #include <unordered_set>
-
-#include <spdlog/fmt/fmt.h>
-#include "port/Rando/StaticData/StaticData.h"
 
 namespace Rando {
 constexpr char kCloseBox = 0x04;
-
-std::string NameItem(RandoItemId randoItemId) {
-    const StaticData::RandoStaticItem& item = StaticData::Items[randoItemId];
-    std::string name = fmt::format("{}{}{}", item.article, *item.article ? " " : "", item.name);
-    const size_t world = name.find(" - ");
-    if (world != std::string::npos) {
-        name.replace(world, 3, " for ");
-    }
-    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return (char)std::toupper(c); });
-    return name;
-}
-
 std::string MakeSpokenDialog(char speaker, const std::string& line) {
     std::string dialog;
     dialog += { 2, speaker, (char)(line.size() + 1) };

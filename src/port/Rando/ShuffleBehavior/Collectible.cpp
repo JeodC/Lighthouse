@@ -8,13 +8,13 @@
  *  that level, and a jiggy for another level shows the total.
  */
 
+#include "Spots.h"
+
 #include "port/Enhancements/Events/Hooks/Events.h"
 #include "port/Rando/ItemQueue/ItemQueue.h"
 #include "port/Rando/Rando.h"
 #include "port/Rando/StaticData/StaticData.h"
 #include "port/ShipInit.hpp"
-
-#include "functions.h"
 
 namespace Rando {
 static int32_t sRaisedLevel;
@@ -29,7 +29,13 @@ static void RegisterCollectible_Init() {
     });
 
     COND_VB_SHOULD(VB_QUEUE_JIGGY_JIG, EVENT_PRIORITY_NORMAL, IS_RANDO, {
-        if (IsPlaced(StaticData::GetCheckByFlag(RCTYPE_JIGGY, va_arg(args, s32)))) {
+        const s32 jiggyId = va_arg(args, s32);
+        const RandoCheckId check = StaticData::GetCheckByFlag(RCTYPE_JIGGY, jiggyId);
+        if (IsPlaced(check)) {
+            ActorMarker* marker = func_8032B16C((enum jiggy_e)jiggyId);
+            if (marker != nullptr && !RANDO_SAVE_CHECKS[check].received) {
+                PlayShownItemCollected(check, marker_getActor(marker)->position);
+            }
             *should = false;
         }
     });

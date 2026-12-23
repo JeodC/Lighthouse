@@ -4,17 +4,28 @@
  *  pad sound goes with the move.
  *
  *  Bottles' lesson stays for the move that's his to teach there. Another move
- *  gets that move's refresher, and anything else gets a line that names it.
+ *  gets that move's refresher, and anything else gets a line that names it
+ *  (RandoDialogs.cpp). When an older lighthouse.o2r doesn't have the line,
+ *  Bottles says his vanilla one.
+ *
+ *  Spiral Mountain's bridge is mended from the start, and its attack and jump
+ *  tutorials don't run in a rando file. A file still loads in Spiral Mountain
+ *  until its six molehills are used, which Skip SM Tutorial does at the start.
+ *
+ *  With molehills shuffled a level's moves aren't at its molehills. His lines
+ *  about a level's moves by its entrance are left out, and his lines at a
+ *  flight pad and a shock jump pad name the move to find.
  */
 
 #include <algorithm>
 #include <string>
+#include <utility>
 
-#include <spdlog/fmt/fmt.h>
 #include "DialogText.h"
 #include "port/Enhancements/Events/Hooks/Events.h"
 #include "port/Rando/ItemQueue/ItemQueue.h"
 #include "port/Rando/Rando.h"
+#include "port/Rando/RandoDialogs.h"
 #include "port/Rando/StaticData/StaticData.h"
 #include "port/ShipInit.hpp"
 
@@ -68,8 +79,37 @@ static RandoItemId GetHeldItem(RandoCheckId randoCheckId) {
     return RANDO_SAVE_CHECKS[randoCheckId].randoItemId;
 }
 
+struct PadLine {
+    s32 textId;
+    const char* key;
+    RandoItemId move;
+};
+
+static const PadLine kPadLines[] = {
+    { ASSET_A24_DIALOG_JUMP_PAD_DISCOVERED, "shock_jump_pad", RI_MOLEHILL_SHOCK_JUMP },
+    { ASSET_A25_DIALOG_FLY_DISC_DISCOVERED, "flight_pad", RI_MOLEHILL_FLIGHT },
+};
+
 static RandoCheckId sReplaced;
 static bool sReplacedLesson;
+
+static std::string GetReplacedLine(s32 textId) {
+    const auto pad = std::find_if(std::begin(kPadLines), std::end(kPadLines),
+                                  [textId](const PadLine& p) { return p.textId == textId; });
+    if (pad != std::end(kPadLines)) {
+        return RANDO_SAVE_OPTIONS[RO_SHUFFLE_MOLEHILLS] ? Dialogs::GetSharedLine(pad->key, pad->move) : "";
+    }
+    if (sReplaced == RC_UNKNOWN) {
+        return "";
+    }
+    const s32 replaced =
+        sReplacedLesson ? (s32)ASSET_E08_DIALOG_BOTTLES_FIND_ANOTHER_MOLEHILL : GetRefresher(GetOwnItem(sReplaced));
+    if (textId != replaced) {
+        return "";
+    }
+    const RandoCheckId molehill = std::exchange(sReplaced, RC_UNKNOWN);
+    return Dialogs::GetSharedLine(sReplacedLesson ? "bottles_lesson" : "bottles_refresher", GetHeldItem(molehill));
+}
 
 static void RegisterMolehill_Init() {
     sReplaced = RC_UNKNOWN;
@@ -102,8 +142,7 @@ static void RegisterMolehill_Init() {
         } else if (*textId == -1) {
             *textId = molehill->refresher;
         }
-        RANDO_SAVE_CHECKS[molehill->randoCheckId].eligible = true;
-        ItemQueue::AddCheck(molehill->randoCheckId);
+        ItemQueue::SetCollected(molehill->randoCheckId, true);
         *should = false;
     });
 
@@ -128,27 +167,25 @@ static void RegisterMolehill_Init() {
         }
     });
 
-    COND_VB_SHOULD(VB_SM_ABILITIES_LEARNED, EVENT_PRIORITY_NORMAL, IS_RANDO && IsPlaced(kMolehills[0].randoCheckId), {
-        *should = std::all_of(std::begin(kMolehills), std::end(kMolehills), [](const Molehill& molehill) {
-            return molehill.bottlesId > CH_SM_MOLE_ID_7_CLIMB || RANDO_SAVE_CHECKS[molehill.randoCheckId].eligible;
-        });
+    COND_VB_SHOULD(VB_SM_ABILITIES_LEARNED, EVENT_PRIORITY_NORMAL, IS_RANDO, {
+        if (gsworld_getMap() != MAP_91_FILE_SELECT) {
+            *should = true;
+        } else if (RANDO_SAVE_OPTIONS[RO_SHUFFLE_MOLEHILLS]) {
+            *should = std::all_of(std::begin(kMolehills), std::end(kMolehills), [](const Molehill& molehill) {
+                return molehill.bottlesId > CH_SM_MOLE_ID_7_CLIMB || RANDO_SAVE_CHECKS[molehill.randoCheckId].eligible;
+            });
+        }
     });
+
+    COND_VB_SHOULD(VB_LAIR_BOTTLES_LEVEL_MOVES, EVENT_PRIORITY_NORMAL,
+                   IS_RANDO && RANDO_SAVE_OPTIONS[RO_SHUFFLE_MOLEHILLS], { *should = false; });
 
     COND_HOOK(OnDialogLoaded, EVENT_PRIORITY_NORMAL, IS_RANDO, [](IEvent* event) {
         auto* ev = (OnDialogLoaded*)event;
-        if (sReplaced == RC_UNKNOWN) {
-            return;
+        const std::string line = GetReplacedLine(ev->textId);
+        if (!line.empty()) {
+            UseDialog(ev, MakeSpokenDialog(kBottlesSpeaks, line));
         }
-        const s32 textId =
-            sReplacedLesson ? (s32)ASSET_E08_DIALOG_BOTTLES_FIND_ANOTHER_MOLEHILL : GetRefresher(GetOwnItem(sReplaced));
-        if (ev->textId != textId) {
-            return;
-        }
-        UseDialog(
-            ev, MakeSpokenDialog(kBottlesSpeaks,
-                                 fmt::format(fmt::runtime(sReplacedLesson ? kBottlesLessonLine : kBottlesRefresherLine),
-                                             NameItem(GetHeldItem(sReplaced)))));
-        sReplaced = RC_UNKNOWN;
     });
 }
 

@@ -45,9 +45,9 @@ bool Anchor::IsWorldSyncActive() {
 
 void Anchor::Disable() {
     Network::Disable();
-    Rando::SetRoomGame(nullptr);
 
     Lighthouse::RunOnGameThread([this]() {
+        Rando::SetRoomGame(nullptr);
         Authority_Reset();
         dummies.clear();
         for (auto& [clientId, client] : clients) {

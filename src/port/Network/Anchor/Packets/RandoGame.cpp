@@ -12,9 +12,9 @@
 /**
  * REQUEST_RANDO_GAME / RANDO_GAME
  *
- * A player who joins a randomizer room asks its owner for the game: the seed, the options and what every check
- * holds. The owner answers from the file they have loaded. A new file the player then starts with Enable Rando on is
- * that game, so nobody has to pass a seed or a spoiler log around.
+ * A player in a randomizer room who doesn't have its game asks the owner for it: the seed, the options and what every
+ * check holds. The owner answers while playing the room's file, and sends the game to the whole room once that file
+ * loads, for anyone who asked earlier. A new file a player then starts with Enable Rando on is that game.
  */
 
 void Anchor::SendPacket_RequestRandoGame() {
@@ -26,8 +26,10 @@ void Anchor::SendPacket_RequestRandoGame() {
     SendJsonToRemote(payload);
 }
 
-void Anchor::HandlePacket_RequestRandoGame(nlohmann::json& payload) {
-    if (!IS_RANDO || ownClientId != roomState.ownerClientId) {
+// To one player, or to the whole room for targetClientId 0. The file select also loads the file under its cursor.
+void Anchor::SendPacket_RandoGame(uint32_t targetClientId) {
+    if (!IsSaveLoaded() || !IS_RANDO || ownClientId != roomState.ownerClientId ||
+        (int32_t)RANDO_SEED != roomState.seed) {
         return;
     }
 
@@ -36,16 +38,22 @@ void Anchor::HandlePacket_RequestRandoGame(nlohmann::json& payload) {
     for (const RandoSaveCheck& check : rando.randoSaveChecks) {
         items.push_back(check.randoItemId);
     }
-    nlohmann::json reply;
-    reply["type"] = RANDO_GAME;
-    reply["targetClientId"] = payload.value("clientId", 0u);
-    reply["quiet"] = true;
-    reply["seed"] = rando.seed;
-    reply["options"] = std::vector<int32_t>(std::begin(rando.randoSaveOptions), std::end(rando.randoSaveOptions));
+    nlohmann::json payload;
+    payload["type"] = RANDO_GAME;
+    if (targetClientId != 0) {
+        payload["targetClientId"] = targetClientId;
+    }
+    payload["quiet"] = true;
+    payload["seed"] = rando.seed;
+    payload["options"] = std::vector<int32_t>(std::begin(rando.randoSaveOptions), std::end(rando.randoSaveOptions));
     // In the check table's order, which a client of this version shares.
-    reply["items"] = items;
+    payload["items"] = items;
 
-    SendJsonToRemote(reply);
+    SendJsonToRemote(payload);
+}
+
+void Anchor::HandlePacket_RequestRandoGame(nlohmann::json& payload) {
+    SendPacket_RandoGame(payload.value("clientId", 0u));
 }
 
 void Anchor::HandlePacket_RandoGame(nlohmann::json& payload) {
@@ -65,8 +73,16 @@ void Anchor::HandlePacket_RandoGame(nlohmann::json& payload) {
         }
         game.randoSaveChecks[id].randoItemId = (RandoItemId)items[id];
     }
+    // Only the game the room is set to, and once.
+    const uint32_t hash = Rando::GetPlacementHash(game);
+    if (ownClientId == roomState.ownerClientId || (int32_t)hash != roomState.seed || hash == Rando::GetRoomGameHash()) {
+        return;
+    }
     Rando::SetRoomGame(&game);
-    Notification::Emit({
-        .message = "A new randomizer file will use this room's seed",
-    });
+    // A player in a file is told when they start a new one.
+    if (!IsSaveLoaded()) {
+        Notification::Emit({
+            .message = "A new randomizer file will use this room's seed",
+        });
+    }
 }

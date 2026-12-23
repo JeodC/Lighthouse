@@ -10,10 +10,15 @@
  *  savestate is laid out by its prop count.
  *
  *  A drop moves. Its check is written into the actor when it spawns, in a tag
- *  at the end of the actor's local data.
+ *  at the end of the actor's local data. SpawnFallingSpot uses the same tag
+ *  for Mumbo's payment, which doesn't have a spot in the map.
+ *
+ *  An egg or extra life actor that has a shadow is moved down while it's drawn
+ *  (fxTouchSparkle_draw). Its spot is looked up at both heights.
  *
  *  A note's score is how many of its level's notes are owned. Setting it as a
- *  level starts would show the game's high score text, which is refused.
+ *  level starts would show the game's high score text, which is refused, and
+ *  Bottles' talk about a new best score when a level is left is left out.
  */
 
 #include "Spots.h"
@@ -27,8 +32,10 @@
 #include "port/ShipInit.hpp"
 
 extern "C" {
+extern BundleInfo gBundle_array[];
 extern f32 gBundle_yaw;
 extern f32 itemPrintValues[0x2C];
+extern f32 D_8036E58C[3];
 extern ActorArray* suBaddieActorArray;
 }
 
@@ -49,22 +56,41 @@ RandoCheckId GetPickupCheck(Actor* actor) {
     if (tag->magic == kTagMagic) {
         return tag->randoCheckId;
     }
-    return StaticData::GetCheckBySpot(gsworld_getMap(), (s32)actor->position[0], (s32)actor->position[1],
-                                      (s32)actor->position[2]);
+    const f32* position = actor->position;
+    const RandoCheckId check =
+        StaticData::GetCheckBySpot(gsworld_getMap(), (s32)position[0], (s32)position[1], (s32)position[2]);
+    if (check != RC_UNKNOWN || actor->unk104 == nullptr) {
+        return check;
+    }
+    return StaticData::GetCheckBySpot(gsworld_getMap(), (s32)(position[0] + D_8036E58C[0]),
+                                      (s32)(position[1] + D_8036E58C[1]), (s32)(position[2] + D_8036E58C[2]));
 }
 
-static RandoCheckId GetCheckOf(const Prop* prop) {
+RandoCheckId GetCheckOf(const Prop* prop) {
     if (prop == nullptr) {
         return RC_UNKNOWN;
     }
     if (prop->isActorProp) {
-        return GetPickupCheck(marker_getActor(prop->actorProp.marker));
+        return GetCheckOf(marker_getActor(prop->actorProp.marker));
     }
     if (prop->isModelProp) {
         return RC_UNKNOWN;
     }
     return StaticData::GetCheckBySpot(gsworld_getMap(), prop->spriteProp.position_x, prop->spriteProp.position_y,
                                       prop->spriteProp.position_z);
+}
+
+Actor* SpawnFallingSpot(RandoCheckId randoCheckId, f32 position[3]) {
+    Actor* actor = actor_spawnWithYaw_f32(ACTOR_49_EXTRA_LIFE, position, 0);
+    if (actor == nullptr) {
+        return nullptr;
+    }
+    BundleInfo fall = gBundle_array[BUNDLE_6_MM_HUT_EXTRA_LIFE];
+    fall.velocity_x = fall.velocity_y = fall.velocity_z = 0.0f;
+    fall.randomVelocity_x = fall.randomVelocity_y = fall.randomVelocity_z = 0.0f;
+    ApplyBundleActorPhysics(actor, BUNDLE_6_MM_HUT_EXTRA_LIFE, &fall, 0.0f);
+    *GetTag(actor) = { kTagMagic, randoCheckId };
+    return actor;
 }
 
 static bool IsWaiting(RandoCheckId randoCheckId) {
@@ -81,7 +107,9 @@ static bool Collect(const Prop* prop) {
     if (!IsWaiting(check)) {
         return IsPlaced(check) && !ComesBack(check);
     }
-    RANDO_SAVE_CHECKS[check].eligible = true;
+    if (StaticData::Checks[check].randoCheckType != RCTYPE_MUMBO_PAYMENT) {
+        RANDO_SAVE_CHECKS[check].eligible = true;
+    }
     ItemQueue::AddCheck(check);
     return true;
 }
@@ -200,12 +228,9 @@ static void RegisterPickup_Init() {
             return;
         }
         const RandoCheckId check = GetCheckOf(prop);
-        if (IsWaiting(check)) {
-            const RandoItemId item = GetShownItem(check);
-            if (!LooksTheSame(item, StaticData::Checks[check].randoItemId) && CanDrawItem(item)) {
-                DrawItem(item, prop, gfx, mtx);
-                *should = false;
-            }
+        if (IsWaiting(check) && ShowsAnotherItem(check)) {
+            DrawItem(GetShownItem(check), prop, gfx, mtx);
+            *should = false;
         }
     });
 
@@ -217,11 +242,13 @@ static void RegisterPickup_Init() {
               });
 
     COND_VB_SHOULD(VB_REFUSE_DIALOG, EVENT_PRIORITY_NORMAL, IS_RANDO && RANDO_SAVE_OPTIONS[RO_SHUFFLE_MUSIC_NOTES], {
-        const s32 textId = va_arg(args, s32);
-        if (textId == 0xD9C || textId == kHighScoreText) {
+        if (va_arg(args, s32) == kHighScoreText) {
             *should = true;
         }
     });
+
+    COND_VB_SHOULD(VB_LEVEL_LOAD_NOTES_TEXT, EVENT_PRIORITY_NORMAL,
+                   IS_RANDO && RANDO_SAVE_OPTIONS[RO_SHUFFLE_MUSIC_NOTES], { *should = false; });
 }
 
 static RegisterShipInitFunc initFunc(RegisterPickup_Init, { "IS_RANDO" });
