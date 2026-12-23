@@ -18,7 +18,7 @@ namespace Rando {
 RandoSaveData* SaveData();
 std::string NormalizeSeed(std::string_view text);
 
-// False for a check no option can shuffle, and for RC_UNKNOWN.
+// False for a check whose item the game still gives (StaticData::IsPlacedBy), and for RC_UNKNOWN.
 inline bool IsPlaced(RandoCheckId randoCheckId) {
     return SaveData()->randoSaveChecks[randoCheckId].randoItemId != RI_UNKNOWN;
 }

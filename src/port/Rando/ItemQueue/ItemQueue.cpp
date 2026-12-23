@@ -13,7 +13,7 @@
  *  Leaving the file empties the queue.
  *
  *  Each give repeats what the game's pickup does (ba/marker.c,
- *  ch/mumbotoken.c, ch/jinjo.c).
+ *  ch/mumbotoken.c, ch/jinjo.c, ch/collectible.c).
  *
  *  Flight and the Shock Spring Jump play the sound of a pad appearing when one
  *  of theirs is near the player. Bottles' lesson plays it in the game,
@@ -43,7 +43,10 @@ extern "C" {
 
 void __baMarker_8028B848(void);
 void __baMarker_8028B904(s32 x, s32 y, s32 z, s32 jiggyId);
+extern u8 sItemscoreNoteScores[0xE];
+
 void gcparade_beginFinalParade(void);
+void progressDialog_showDialogMaskFour(s32 progressFlag);
 enum asset_e __chJinjo_getMeetDialogId(enum marker_e marker_id);
 }
 
@@ -51,6 +54,7 @@ namespace Rando {
 namespace ItemQueue {
 constexpr int32_t kStopNSwopItems = 7;
 constexpr int32_t kJinjosALevel = 5;
+constexpr int32_t kNotesALevel = 100;
 constexpr int32_t kQuietFrames = 2;
 constexpr f32 kPadNearby = 1200.0f;
 static std::deque<RandoCheckId> sQueue;
@@ -152,6 +156,19 @@ static void GiveAbility(enum ability_e ability) {
     }
 }
 
+static void GiveNote(const StaticData::RandoStaticItem& item) {
+    if (item.levelId == level_get()) {
+        item_inc(ITEM_C_NOTE);
+    } else if (++sItemscoreNoteScores[item.levelId] == kNotesALevel) {
+        coMusicPlayer_playMusic(COMUSIC_36_100TH_NOTE_COLLECTED, 20000);
+        item_inc(ITEM_16_LIFE);
+        return;
+    }
+    if (sItemscoreNoteScores[item.levelId] < kNotesALevel) {
+        coMusicPlayer_playMusic(COMUSIC_9_NOTE_COLLECTED, 16000);
+    }
+}
+
 static void GiveJinjo(const StaticData::RandoStaticItem& item) {
     const bool isFifth = GetReceivedCount(RITYPE_JINJO, item.levelId) == kJinjosALevel;
     if (!fileProgressFlag_get(FILEPROG_E_JINJO_TEXT)) {
@@ -216,6 +233,24 @@ static void GiveItem(RandoCheckId randoCheckId) {
             break;
         case RITYPE_JINJO:
             GiveJinjo(item);
+            break;
+        case RITYPE_MUSIC_NOTE:
+            GiveNote(item);
+            break;
+        case RITYPE_BLUE_EGG:
+            coMusicPlayer_playMusic(COMUSIC_C_EGG_COLLECTED, 32000);
+            timedFunc_set_1(0.75f, (GenFunction_1)progressDialog_showDialogMaskZero, FILEPROG_5_BLUE_EGG_TEXT);
+            item_inc(ITEM_D_EGGS);
+            break;
+        case RITYPE_HONEYCOMB:
+            coMusicPlayer_playMusic(COMUSIC_16_HONEYCOMB_COLLECTED, 28000);
+            timedFunc_set_1(0.75f, (GenFunction_1)progressDialog_showDialogMaskZero, FILEPROG_A_HONEYCOMB_TEXT);
+            item_inc(ITEM_14_HEALTH);
+            break;
+        case RITYPE_EXTRA_LIFE:
+            coMusicPlayer_playMusic(COMUSIC_15_EXTRA_LIFE_COLLECTED, 0x7FFF);
+            timedFunc_set_1(1.5f, (GenFunction_1)progressDialog_showDialogMaskFour, FILEPROG_C_EXTRA_LIFE_TEXT);
+            item_inc(ITEM_16_LIFE);
             break;
         case RITYPE_SNS_EGG:
         case RITYPE_ICE_KEY:

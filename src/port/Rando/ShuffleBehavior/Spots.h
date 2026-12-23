@@ -13,6 +13,8 @@ RandoCheckId GetJinjoCheck(int32_t levelId, int32_t color);
 RandoCheckId GetCheckOf(Actor* actor);
 // A bit per color (a Jinjo item's param) of the level's Jinjos owned.
 s32 GetOwnedJinjos(int32_t levelId);
+// The check of a note, blue egg, extra life or honeycomb actor.
+RandoCheckId GetPickupCheck(Actor* actor);
 
 } // namespace Rando
 

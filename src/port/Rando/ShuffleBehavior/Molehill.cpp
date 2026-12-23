@@ -128,10 +128,9 @@ static void RegisterMolehill_Init() {
         }
     });
 
-    COND_VB_SHOULD(VB_SM_ABILITIES_LEARNED, EVENT_PRIORITY_NORMAL, IS_RANDO, {
+    COND_VB_SHOULD(VB_SM_ABILITIES_LEARNED, EVENT_PRIORITY_NORMAL, IS_RANDO && IsPlaced(kMolehills[0].randoCheckId), {
         *should = std::all_of(std::begin(kMolehills), std::end(kMolehills), [](const Molehill& molehill) {
-            return molehill.bottlesId > CH_SM_MOLE_ID_7_CLIMB || !IsPlaced(molehill.randoCheckId) ||
-                   RANDO_SAVE_CHECKS[molehill.randoCheckId].eligible;
+            return molehill.bottlesId > CH_SM_MOLE_ID_7_CLIMB || RANDO_SAVE_CHECKS[molehill.randoCheckId].eligible;
         });
     });
 

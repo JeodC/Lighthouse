@@ -27,7 +27,11 @@ extern "C" {
 
 void actor_postdrawMethod(ActorMarker* marker);
 void func_803257A4(ActorMarker* marker);
+Actor* chCollectible_draw(ActorMarker* marker, Gfx** gfx, Mtx** mtx, Vtx** vtx);
 
+extern f32 D_80383708;
+extern f32 D_8038370C;
+extern bool D_80383710;
 extern f32 D_8036E580[3];
 extern f32 D_8036E58C[3];
 }
@@ -49,6 +53,7 @@ constexpr s32 kSnsEggColors = 6;
 constexpr f32 kIceKeySpin = 60.0f;
 constexpr f32 kNoteScale = 0.42857143f;
 constexpr f32 kExtraLifeScale = 0.8f;
+constexpr f32 kPropDrawDistance = 3700.0f;
 constexpr f32 kBottlesScale = 0.8f;
 constexpr f32 kBottlesIdleDuration = 7.0f;
 constexpr f32 kJinjoRestDuration = 1000000.0f;
@@ -251,15 +256,24 @@ static void SetPose(const Look& look, bool isJinjo, f32* position) {
 static double sSpinTime;
 static s32 sSpinFrame;
 
-void DrawItem(RandoItemId randoItemId, Actor* actor, Gfx** gfx, Mtx** mtx) {
+struct Place {
+    f32 position[3];
+    ActorMarker* marker;
+    const Prop* prop;
+    bool isSprite;
+    bool isLifted;
+    s32 alpha;
+    enum model_render_depth_mode_e depthMode;
+};
+
+static void Draw(RandoItemId randoItemId, const Place& place, Gfx** gfx, Mtx** mtx) {
     const Look look = GetLook(randoItemId);
     Loaded& loaded = Load(randoItemId, look);
-    const bool isLifted = actor->unk104 != nullptr;
-    f32 position[3] = { actor->position[0], actor->position[1], actor->position[2] };
-    if (isLifted && look.isSprite != (actor->marker->drawFunc == fxTouchSparkle_draw)) {
+    f32 position[3] = { place.position[0], place.position[1], place.position[2] };
+    if (place.isLifted && look.isSprite != place.isSprite) {
         position[1] += look.isSprite ? -D_8036E58C[1] : D_8036E58C[1];
     }
-    Vec3fArray* refPoints = actor->marker->unk44;
+    Vec3fArray* refPoints = place.marker != nullptr ? place.marker->unk44 : nullptr;
     if ((uintptr_t)refPoints > 1) {
         for (s32 point = 5; point <= 8; point++) {
             vec3fArray_set_vec3f(refPoints, point, position);
@@ -273,10 +287,12 @@ void DrawItem(RandoItemId randoItemId, Actor* actor, Gfx** gfx, Mtx** mtx) {
         f32 scale[3] = { look.scale, look.scale, look.scale };
         codeAEDA0_setPrimaryColorRGB(0xFF, 0xFF, 0xFF);
         codeAEDA0_setSpriteDrawMode((codeBD100_getSpriteType(loaded.display) & 0xB00) ? 0xB : 0xE);
-        func_80344C38(&func_803257A4, actor->marker);
+        if (place.marker != nullptr) {
+            func_80344C38(&func_803257A4, place.marker);
+        }
         codeAEDA0_drawSprite(gfx);
         bool isMirrored;
-        const s32 frame = GetSpriteFrame(loaded.sprite, (const Prop*)actor->marker->propPtr, &isMirrored);
+        const s32 frame = GetSpriteFrame(loaded.sprite, place.prop, &isMirrored);
         func_80344138(loaded.display, frame, isMirrored, position, scale, gfx, mtx);
         codeAEDA0_postDrawSprite(gfx);
         return;
@@ -285,12 +301,23 @@ void DrawItem(RandoItemId randoItemId, Actor* actor, Gfx** gfx, Mtx** mtx) {
         modelRender_reset();
         return;
     }
+    const f32 drawDistance = D_80383708;
+    const f32 drawDistanceScale = D_8038370C;
+    const bool fadesOut = D_80383710;
     modelRender_reset();
-    modelRender_setPostDrawCallback((model_render_post_draw_callback_f)actor_postdrawMethod, (void*)actor->marker);
-    if (actor->alpha_124_19 < 0xFF) {
-        modelRender_setAlpha(actor->alpha_124_19);
+    if (place.marker != nullptr) {
+        modelRender_func_8033A244(drawDistance);
+        modelRender_func_8033A280(drawDistanceScale);
+        modelRender_func_8033A28C(fadesOut);
+        modelRender_setPostDrawCallback((model_render_post_draw_callback_f)actor_postdrawMethod, (void*)place.marker);
+    } else {
+        modelRender_func_8033A244(kPropDrawDistance);
+        modelRender_func_8033A28C(true);
     }
-    modelRender_setDepthMode((enum model_render_depth_mode_e)actor->depth_mode);
+    if (place.alpha < 0xFF) {
+        modelRender_setAlpha(place.alpha);
+    }
+    modelRender_setDepthMode(place.depthMode);
     if ((uintptr_t)refPoints > 1) {
         modelRender_setRefPoints(refPoints);
     }
@@ -298,8 +325,7 @@ void DrawItem(RandoItemId randoItemId, Actor* actor, Gfx** gfx, Mtx** mtx) {
         sSpinFrame = globalTimer_getTime();
         sSpinTime += time_getDelta();
     }
-    f32 rotation[3] = { 0.0f, (f32)std::fmod(sSpinTime * look.spin + actor->position[0] + actor->position[2], 360.0),
-                        0.0f };
+    f32 rotation[3] = { 0.0f, (f32)std::fmod(sSpinTime * look.spin + position[0] + position[2], 360.0), 0.0f };
     const StaticData::RandoStaticItem& item = StaticData::Items[randoItemId];
     if (look.idle != 0) {
         f32 player[3];
@@ -315,7 +341,32 @@ void DrawItem(RandoItemId randoItemId, Actor* actor, Gfx** gfx, Mtx** mtx) {
         modelRender_setAppendageVisibility(3, 0);
         modelRender_setAppendageVisibility(4, 0);
     }
-    modelRender_draw(gfx, mtx, position, rotation, look.scale, isLifted ? D_8036E580 : nullptr, loaded.model);
+    modelRender_draw(gfx, mtx, position, rotation, look.scale, place.isLifted ? D_8036E580 : nullptr, loaded.model);
+}
+
+void DrawItem(RandoItemId randoItemId, Actor* actor, Gfx** gfx, Mtx** mtx) {
+    Draw(randoItemId,
+         { { actor->position[0], actor->position[1], actor->position[2] },
+           actor->marker,
+           (const Prop*)actor->marker->propPtr,
+           actor->marker->drawFunc == fxTouchSparkle_draw || actor->marker->drawFunc == chCollectible_draw,
+           actor->unk104 != nullptr,
+           (s32)actor->alpha_124_19,
+           (enum model_render_depth_mode_e)actor->depth_mode },
+         gfx, mtx);
+}
+
+void DrawItem(RandoItemId randoItemId, const Prop* spriteProp, Gfx** gfx, Mtx** mtx) {
+    const s16* position = spriteProp->spriteProp.position;
+    Draw(randoItemId,
+         { { (f32)position[0], (f32)position[1], (f32)position[2] },
+           nullptr,
+           spriteProp,
+           true,
+           false,
+           0xFF,
+           MODEL_RENDER_DEPTH_FULL },
+         gfx, mtx);
 }
 
 static void RegisterDrawItem_Init() {

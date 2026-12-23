@@ -103,10 +103,10 @@ static void RegisterJinjo_Init() {
         }
     });
 
-    COND_HOOK(OnSetJiggyList, EVENT_PRIORITY_NORMAL, IS_RANDO, [](IEvent* event) {
-        const s32 owned = GetOwnedJinjos(((OnSetJiggyList*)event)->levelId);
-        item_adjustByDiffWithoutHud(ITEM_12_JINJOS, owned - item_getCount(ITEM_12_JINJOS));
-    });
+    COND_HOOK(OnLevelReset, EVENT_PRIORITY_NORMAL, IS_RANDO && RANDO_SAVE_OPTIONS[RO_SHUFFLE_JINJOS],
+              [](IEvent* event) {
+                  item_adjustByDiffWithoutHud(ITEM_12_JINJOS, GetOwnedJinjos(((OnLevelReset*)event)->levelId));
+              });
 }
 
 static RegisterShipInitFunc initFunc(RegisterJinjo_Init, { "IS_RANDO" });

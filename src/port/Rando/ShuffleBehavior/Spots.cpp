@@ -9,6 +9,7 @@
 
 #include "port/Enhancements/Events/Hooks/Events.h"
 #include "port/Rando/DrawItem/DrawItem.h"
+#include "port/Rando/ItemQueue/ItemQueue.h"
 #include "port/Rando/Rando.h"
 #include "port/Rando/StaticData/StaticData.h"
 #include "port/ShipInit.hpp"
@@ -58,6 +59,11 @@ RandoCheckId GetCheckOf(Actor* actor) {
         case MARKER_5D_JINJO_PINK:
         case MARKER_5E_JINJO_YELLOW:
             return GetJinjoCheck(level_get(), actor->marker->id - MARKER_5A_JINJO_BLUE);
+        case MARKER_5F_MUSIC_NOTE:
+        case MARKER_60_BLUE_EGG_COLLECTIBLE:
+        case MARKER_61_EXTRA_LIFE:
+        case MARKER_55_HONEYCOMB:
+            return GetPickupCheck(actor);
         default:
             return RC_UNKNOWN;
     }
@@ -69,7 +75,7 @@ static void RegisterSpots_Init() {
         Gfx** gfx = va_arg(args, Gfx**);
         Mtx** mtx = va_arg(args, Mtx**);
         const RandoCheckId check = GetCheckOf(actor);
-        if (IsPlaced(check)) {
+        if (IsPlaced(check) && !ItemQueue::IsEligible(check)) {
             const RandoItemId item = RANDO_SAVE_CHECKS[check].randoItemId;
             if (!LooksTheSame(item, StaticData::Checks[check].randoItemId) && CanDrawItem(item)) {
                 DrawItem(item, actor, gfx, mtx);

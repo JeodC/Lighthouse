@@ -616,6 +616,54 @@ typedef enum VBehaviorID {
     // - `**Vtx`
     VB_DRAW_ACTOR_MODEL,
 
+    // A listener that returns false draws something else in a sprite prop's place.
+    // #### `result`
+    // ```c
+    // true
+    // ```
+    // #### `args`
+    // - `*Prop`
+    // - `**Gfx`
+    // - `**Mtx`
+    // - `**Vtx`
+    VB_DRAW_PROP_SPRITE,
+
+    // A collected music note's count, jingle and first-time text.
+    // #### `result`
+    // ```c
+    // true
+    // ```
+    // #### `args`
+    // - `*Prop` (the note: a sprite prop or an actor's)
+    VB_GIVE_MUSIC_NOTE,
+
+    // A collected blue egg's count, jingle and first-time text. A listener that returns false has the egg removed.
+    // #### `result`
+    // ```c
+    // true
+    // ```
+    // #### `args`
+    // - `*Prop` (the egg: a sprite prop or an actor's, or NULL for a fired egg the player catches)
+    VB_GIVE_BLUE_EGG,
+
+    // A collected honeycomb's health, jingle and first-time text.
+    // #### `result`
+    // ```c
+    // true
+    // ```
+    // #### `args`
+    // - `*Prop` (the honeycomb's)
+    VB_GIVE_HONEYCOMB,
+
+    // A collected extra life's jingle and first-time text, and then its count: asked twice for a life.
+    // #### `result`
+    // ```c
+    // true
+    // ```
+    // #### `args`
+    // - `*Prop` (the extra life's)
+    VB_GIVE_EXTRA_LIFE,
+
     // A listener that returns false leaves the prop out as its cube loads.
     // #### `result`
     // ```c
