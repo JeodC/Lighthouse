@@ -28,6 +28,7 @@ struct State {
     int16_t notes = 0;
     int16_t tokens = 0;
     std::array<int8_t, LEVEL_D_CUTSCENE + 1> jinjos{}; // by level
+    std::bitset<TRANSFORM_7_WISHWASHY + 1> transformations;
     std::bitset<RA_MAX> events;
     std::bitset<RR_MAX> regions;
 };
@@ -104,6 +105,7 @@ int32_t GetTransformationCost(enum transformation_e transId);
 #define CAN_BREAK_OBJECT(objectType) Rando::Logic::CanBreakObject(state, objectType)
 #define CAN_COLLECT_JINJOS(levelId) (state.jinjos[levelId] >= 5)
 #define CAN_KILL_ENEMY(enemyType) Rando::Logic::CanKillEnemy(state, enemyType)
+#define CAN_PAY_MUMBO(transId) (state.tokens >= Rando::Logic::GetTransformationCost(transId))
 #define CAN_UNLOCK_NOTE_DOOR(noteCount) (state.notes >= noteCount && CAN_ACCESS(RA_NOTE_DOOR_##noteCount))
 #define CAN_UNLOCK_WORLD(levelId) Rando::Logic::CanOpenWorld(state, levelId)
 #define CAN_USE_ABILITY(abilityId) (state.abilities[abilityId])

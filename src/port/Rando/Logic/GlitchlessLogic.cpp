@@ -2,7 +2,8 @@
  *  The Glitchless fill, an assumed fill: each item goes on a check that's
  *  reachable with every unplaced item in hand.
  *
- *  Abilities are placed first, then jiggies, tokens and the rest.
+ *  Abilities and transformations are placed first, then jiggies, tokens and
+ *  the rest.
  *
  *  When every empty check is out of reach, a random filled check gives up its
  *  item to be placed again. The fill fails when it runs out of these repairs
@@ -18,6 +19,7 @@ namespace Logic {
 static int32_t GetPlaceOrder(RandoItemId randoItemId) {
     switch (StaticData::Items[randoItemId].randoItemType) {
         case RITYPE_ABILITY:
+        case RITYPE_TRANSFORMATION:
             return 0;
         case RITYPE_JIGGY:
             return 1;

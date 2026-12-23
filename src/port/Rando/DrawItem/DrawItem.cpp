@@ -2,7 +2,8 @@
  *  Draws a spot as the item it holds: the item's model or sprite at the spot's
  *  place, with the item's spin or idle animation.
  *
- *  A move is drawn as a miniature Bottles.
+ *  A move is drawn as a miniature Bottles and a transformation as a miniature
+ *  Mumbo.
  *
  *  A Jinjo turns to the player.
  *
@@ -61,6 +62,8 @@ constexpr f32 kJinjoCallDuration = 1.5f;
 constexpr f32 kJinjoCallChance = 0.015f;
 constexpr f32 kJinjoCallSoundAt = 0.2f;
 constexpr f32 kJinjoVision = 55.0f;
+constexpr f32 kMumboScale = 0.35f;
+constexpr f32 kMumboIdleDuration = 6.67f;
 
 static constexpr enum asset_e kJinjoModels[] = {
     ASSET_3C0_MODEL_JINJO_BLUE, ASSET_3C2_MODEL_JINJO_GREEN,  ASSET_3BC_MODEL_JINJO_ORANGE,
@@ -81,6 +84,8 @@ static Look GetLook(RandoItemId randoItemId) {
         case RITYPE_ABILITY:
             return { ASSET_387_MODEL_BOTTLES, false, kBottlesScale, 0.0f, ASSET_13B_ANIM_BOTTLES_IDLE,
                      kBottlesIdleDuration };
+        case RITYPE_TRANSFORMATION:
+            return { ASSET_3C6_MODEL_MUMBO, false, kMumboScale, 0.0f, ASSET_6C_ANIM_MUMBO_IDLE, kMumboIdleDuration };
         case RITYPE_ICE_KEY:
             return { ASSET_50C_MODEL_ICE_KEY, false, 1.0f, kIceKeySpin };
         case RITYPE_SNS_EGG:

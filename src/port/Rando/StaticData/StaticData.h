@@ -18,7 +18,9 @@ struct RandoStaticCheck {
     const char* key; // the id as text, for saves
     const char* name;
     RandoCheckType randoCheckType;
-    int32_t flag; // its jiggy, empty honeycomb or Mumbo token id, a Jinjo's level << 4 | color + 1, or 0
+    // Its jiggy, empty honeycomb or Mumbo token id, a Jinjo's level << 4 | color + 1, a payment's file progress
+    // flag, or 0.
+    int32_t flag;
     level_e levelId;
     RandoItemId randoItemId;     // vanilla
     RandoOptionId randoOptionId; // RO_MAX when nothing shuffles it
@@ -31,7 +33,7 @@ struct RandoStaticItem {
     const char* name;
     RandoItemType randoItemType;
     level_e levelId; // the world whose total it counts toward, or 0
-    int32_t param;   // by type: Jinjo color, ability or Stop 'N' Swop item
+    int32_t param;   // by type: Jinjo color, ability, Stop 'N' Swop item or transformation
 };
 
 // A note, a blue egg or an extra life a map's setup places.
@@ -58,9 +60,9 @@ inline bool IsShuffledBy(const int32_t* options, RandoCheckId randoCheckId) {
     return option != RO_MAX && options[option] != RO_GENERIC_OFF;
 }
 
-// Whether a file with these options places a check. A kind the game keeps an id for is placed in every file, so its
-// totals have one source. Any other is the game's own while its shuffle is off. The Stop 'N' Swop items are placed in
-// a hunt for them too.
+// Whether a file with these options places a check. A jiggy, an empty honeycomb and a Mumbo token are placed in every
+// file, and their totals count the items received. Any other kind stays vanilla while its shuffle is off. The Stop 'N'
+// Swop items are placed in a hunt for them too.
 inline bool IsPlacedBy(const int32_t* options, RandoCheckId randoCheckId) {
     const RandoStaticCheck& check = Checks[randoCheckId];
     if (check.randoOptionId == RO_MAX) {

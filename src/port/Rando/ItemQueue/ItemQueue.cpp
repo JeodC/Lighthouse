@@ -4,8 +4,8 @@
  *  player pause, and marks the check received.
  *
  *  A check is collected by the game's flag when its kind has one (jiggies,
- *  empty honeycombs and Mumbo tokens), and by the save's eligible flag for the
- *  rest.
+ *  empty honeycombs, Mumbo tokens and Mumbo's payments), and by the save's
+ *  eligible flag for the rest.
  *
  *  An item waits for a talk to end. The queue doesn't give anything during the
  *  parade. The save is reloaded when it ends.
@@ -110,6 +110,8 @@ bool IsEligible(RandoCheckId randoCheckId) {
             return honeycombscore_get((enum honeycomb_e)check.flag);
         case RCTYPE_MUMBO_TOKEN:
             return mumboscore_get((enum mumbotoken_e)check.flag);
+        case RCTYPE_MUMBO_PAYMENT:
+            return fileProgressFlag_get((enum file_progress_e)check.flag);
         default:
             return RANDO_SAVE_CHECKS[randoCheckId].eligible;
     }
@@ -164,7 +166,7 @@ static void SkipTrap(RandoCheckId randoCheckId) {
 
 static bool HasGameFlag(RandoCheckType randoCheckType) {
     return randoCheckType == RCTYPE_JIGGY || randoCheckType == RCTYPE_EMPTY_HONEYCOMB ||
-           randoCheckType == RCTYPE_MUMBO_TOKEN;
+           randoCheckType == RCTYPE_MUMBO_TOKEN || randoCheckType == RCTYPE_MUMBO_PAYMENT;
 }
 
 static void AdoptItem(RandoCheckId randoCheckId) {
@@ -195,6 +197,9 @@ void AdoptCheck(RandoCheckId randoCheckId) {
             break;
         case RCTYPE_MUMBO_TOKEN:
             mumboscore_set((enum mumbotoken_e)check.flag, true);
+            break;
+        case RCTYPE_MUMBO_PAYMENT:
+            fileProgressFlag_set((enum file_progress_e)check.flag, true);
             break;
         default:
             saved.eligible = true;
@@ -470,6 +475,8 @@ static void GiveItem(RandoCheckId randoCheckId) {
         case RITYPE_SNS_EGG:
         case RITYPE_ICE_KEY:
             GiveStopNSwopItem(item.randoItemType);
+            break;
+        case RITYPE_TRANSFORMATION:
             break;
         default:
             break;

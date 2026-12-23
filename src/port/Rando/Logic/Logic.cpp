@@ -5,7 +5,9 @@
  *
  *  A jigsaw picture asks for its cost plus the costs of the pictures before it
  *  in the lair's order (MiscBehavior/Spending.cpp), and Mumbo asks the same
- *  way for his transformations (5, 15, 30, 50 and 75 tokens).
+ *  way for his transformations (5, 15, 30, 50 and 75 tokens). He casts a
+ *  transformation the player owns, in that transformation's skull, once he has
+ *  been paid there.
  *
  *  std::shuffle's order differs between standard libraries, and a seed has to
  *  place the same everywhere. Shuffle stands in for it.
@@ -108,7 +110,7 @@ bool CanOpenWorld(const State& state, enum level_e levelId) {
 bool CanUseTransformation(const State& state, enum transformation_e transId) {
     for (const Hut& hut : kHuts) {
         if (hut.transId == transId) {
-            return state.regions[hut.skull] && state.tokens >= GetTransformationCost(transId);
+            return state.transformations[transId] && state.regions[hut.skull] && CAN_PAY_MUMBO(transId);
         }
     }
     return false;
@@ -162,6 +164,9 @@ void Collect(State& state, RandoItemId randoItemId) {
             break;
         case RITYPE_MUSIC_NOTE:
             state.notes++;
+            break;
+        case RITYPE_TRANSFORMATION:
+            state.transformations.set(item.param);
             break;
         default:
             break;
