@@ -5,8 +5,8 @@
  *
  *  Bottles' lesson stays for the move that's his to teach there. Another move
  *  gets that move's refresher, and anything else gets a line that names it
- *  (RandoDialogs.cpp). When an older lighthouse.o2r doesn't have the line,
- *  Bottles says his vanilla one.
+ *  (RandoDialogs.cpp), a trap as what its spot shows. When an older
+ *  lighthouse.o2r doesn't have the line, Bottles says his vanilla one.
  *
  *  Spiral Mountain's bridge is mended from the start, and its attack and jump
  *  tutorials don't run in a rando file. A file still loads in Spiral Mountain
@@ -16,6 +16,8 @@
  *  about a level's moves by its entrance are left out, and his lines at a
  *  flight pad and a shock jump pad name the move to find.
  */
+
+#include "Spots.h"
 
 #include <algorithm>
 #include <string>
@@ -28,8 +30,6 @@
 #include "port/Rando/RandoDialogs.h"
 #include "port/Rando/StaticData/StaticData.h"
 #include "port/ShipInit.hpp"
-
-#include "functions.h"
 
 namespace Rando {
 struct Molehill {
@@ -75,10 +75,6 @@ static s32 GetRefresher(RandoItemId move) {
         ->refresher;
 }
 
-static RandoItemId GetHeldItem(RandoCheckId randoCheckId) {
-    return RANDO_SAVE_CHECKS[randoCheckId].randoItemId;
-}
-
 struct PadLine {
     s32 textId;
     const char* key;
@@ -108,7 +104,7 @@ static std::string GetReplacedLine(s32 textId) {
         return "";
     }
     const RandoCheckId molehill = std::exchange(sReplaced, RC_UNKNOWN);
-    return Dialogs::GetSharedLine(sReplacedLesson ? "bottles_lesson" : "bottles_refresher", GetHeldItem(molehill));
+    return Dialogs::GetSharedLine(sReplacedLesson ? "bottles_lesson" : "bottles_refresher", GetShownItem(molehill));
 }
 
 static void RegisterMolehill_Init() {

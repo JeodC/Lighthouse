@@ -19,8 +19,8 @@ struct RandoStaticCheck {
     const char* key; // the id as text, for saves
     const char* name;
     RandoCheckType randoCheckType;
-    // Its jiggy, empty honeycomb or Mumbo token id, a Jinjo's level << 4 | color + 1, a payment's file progress
-    // flag, or 0.
+    // Its jiggy, empty honeycomb or Mumbo token id, a Jinjo's level << 4 | color + 1, a payment's or a Cheato's file
+    // progress flag, or 0.
     int32_t flag;
     level_e levelId;
     RandoItemId randoItemId;     // vanilla
@@ -34,7 +34,7 @@ struct RandoStaticItem {
     const char* name;
     RandoItemType randoItemType;
     level_e levelId; // the world whose total it counts toward, or 0
-    int32_t param;   // by type: Jinjo color, ability, Stop 'N' Swop item or transformation
+    int32_t param;   // by type: Jinjo color, ability, Stop 'N' Swop item, transformation or cheat code
 };
 
 // A note, a blue egg or an extra life a map's setup places.
@@ -81,7 +81,7 @@ RandoCheckId GetCheckByDrop(int32_t mapId, int32_t bundleId, int32_t index, int3
 RandoCheckId GetCheckByFlag(RandoCheckType randoCheckType, int32_t flag);
 RandoCheckId GetCheckByKey(std::string_view key);
 RandoItemId GetItemByKey(std::string_view key);
-// "a Jiggy - MM", and the name alone for an item with no article.
+// "a Jiggy (MM)", and the name alone for an item with no article.
 std::string GetNameWithArticle(RandoItemId randoItemId);
 RandoOptionId GetOptionByName(std::string_view name);
 

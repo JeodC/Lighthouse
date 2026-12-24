@@ -69,6 +69,9 @@ DEFINE_EVENT(OnHoneycombScoreLevelTotal, int32_t level; int32_t result;)
 // A romhack level's collected Mumbo tokens and their total. Both stay 0 for a level without tokens.
 DEFINE_EVENT(OnMumboTokenLevelTotal, int32_t level; int32_t * count; int32_t * max;)
 DEFINE_EVENT(OnTransformationCost, int32_t transformation; int32_t result;)
+// The code a Cheato teaches, in his first talk and his reminder: 0 BLUEEGGS, 1 REDFEATHERS, 2 GOLDFEATHERS.
+// cheato = which of the three he is, and the code he teaches in the game.
+DEFINE_EVENT(OnCheatoCode, int32_t cheato; int32_t result;)
 DEFINE_EVENT(OnMumboWishwashyId, int32_t* id;)
 // Before actor_new builds the actor, while its info and flags can still change.
 DEFINE_EVENT(OnActorNew, ActorInfo* info; uint32_t * flags;)

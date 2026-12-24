@@ -4,15 +4,15 @@
  *  player pause, and marks the check received.
  *
  *  A check is collected by the game's flag when its kind has one (jiggies,
- *  empty honeycombs, Mumbo tokens and Mumbo's payments), and by the save's
- *  eligible flag for the rest.
+ *  empty honeycombs, Mumbo tokens, Mumbo's payments and Cheato's rewards), and
+ *  by the save's eligible flag for the rest.
  *
  *  Items are given over a talk, with their sounds. A jig waits for the talk to
  *  end, and so do a trap and a Stop 'N' Swop item. The talk holds the player a
  *  trap would act on, and the Stop 'N' Swop item's text and parade would cut
  *  the talk short. The queue doesn't give anything during the parade. The save
- *  is reloaded when it ends. Bottles hands over what a molehill holds when he
- *  has finished talking.
+ *  is reloaded when it ends. Bottles and Cheato hand over what a molehill or a
+ *  Cheato holds when they've finished talking.
  *
  *  A teammate's check (Anchor) is adopted quietly, without the jig, the texts
  *  or the fanfare, and a trap stays with whoever took it. One that's still
@@ -29,6 +29,10 @@
  *  Each give repeats what the game's pickup does (ba/marker.c,
  *  ch/mumbotoken.c, ch/jinjo.c, ch/collectible.c). A rando file starts past
  *  the pickups' first-time texts (MiscBehavior/NewFile.cpp).
+ *
+ *  A cheat code found away from Cheato plays his ding and shows his reminder
+ *  of the code (ShuffleBehavior/Cheato.cpp). At a Cheato, he has just done
+ *  both.
  *
  *  Flight and the Shock Spring Jump play the sound of a pad appearing when one
  *  of theirs is near the player. Bottles' lesson plays it in the game,
@@ -47,6 +51,7 @@
 #include "port/Rando/DrawItem/DrawItem.h"
 #include "port/Rando/Logic/Logic.h"
 #include "port/Rando/Rando.h"
+#include "port/Rando/ShuffleBehavior/Spots.h"
 #include "port/Rando/StaticData/StaticData.h"
 #include "port/ShipInit.hpp"
 #include "port/UI/Notification.h"
@@ -115,6 +120,7 @@ bool IsEligible(const RandoSaveData& rando, RandoCheckId randoCheckId) {
         case RCTYPE_MUMBO_TOKEN:
             return mumboscore_get((enum mumbotoken_e)check.flag);
         case RCTYPE_MUMBO_PAYMENT:
+        case RCTYPE_CHEATO_REWARD:
             return fileProgressFlag_get((enum file_progress_e)check.flag);
         default:
             return rando.randoSaveChecks[randoCheckId].eligible;
@@ -175,7 +181,8 @@ static void SkipTrap(RandoCheckId randoCheckId) {
 
 static bool HasGameFlag(RandoCheckType randoCheckType) {
     return randoCheckType == RCTYPE_JIGGY || randoCheckType == RCTYPE_EMPTY_HONEYCOMB ||
-           randoCheckType == RCTYPE_MUMBO_TOKEN || randoCheckType == RCTYPE_MUMBO_PAYMENT;
+           randoCheckType == RCTYPE_MUMBO_TOKEN || randoCheckType == RCTYPE_MUMBO_PAYMENT ||
+           randoCheckType == RCTYPE_CHEATO_REWARD;
 }
 
 static void SetSpotCollected(RandoCheckId randoCheckId, bool collected) {
@@ -191,6 +198,7 @@ static void SetSpotCollected(RandoCheckId randoCheckId, bool collected) {
             mumboscore_set((enum mumbotoken_e)check.flag, collected);
             break;
         case RCTYPE_MUMBO_PAYMENT:
+        case RCTYPE_CHEATO_REWARD:
             fileProgressFlag_set((enum file_progress_e)check.flag, collected);
             break;
         default:
@@ -479,7 +487,13 @@ static void GiveItem(RandoCheckId randoCheckId) {
         case RITYPE_ICE_KEY:
             GiveStopNSwopItem(item.randoItemType);
             break;
-        case RITYPE_TRANSFORMATION:
+        case RITYPE_CHEAT:
+            if (check.randoCheckType != RCTYPE_CHEATO_REWARD) {
+                coMusicPlayer_playMusic(COMUSIC_2B_DING_B, 28000);
+                if (!sIsQuiet) {
+                    ShowCheatReminder(item.randoItemId);
+                }
+            }
             break;
         default:
             break;
@@ -517,7 +531,8 @@ static void GiveNext() {
     const RandoCheckType randoCheckType = StaticData::Checks[randoCheckId].randoCheckType;
     sIsQuiet = sQueue.front().isQuiet;
     const bool waitsForTalk = randoItemType == RITYPE_TRAP || randoItemType == RITYPE_SNS_EGG ||
-                              randoItemType == RITYPE_ICE_KEY || randoCheckType == RCTYPE_MOLEHILL;
+                              randoItemType == RITYPE_ICE_KEY || randoCheckType == RCTYPE_MOLEHILL ||
+                              randoCheckType == RCTYPE_CHEATO_REWARD;
     if ((waitsForTalk && sQuietFrames < kQuietFrames) || (randoItemType == RITYPE_TRAP && !SpringTrap(randoItemId))) {
         std::rotate(sQueue.begin(), sQueue.begin() + 1, sQueue.end());
         return;

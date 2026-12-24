@@ -18,9 +18,13 @@ namespace Rando {
 RandoSaveData* SaveData();
 std::string NormalizeSeed(std::string_view text);
 
-// False for a check whose item the game still gives (StaticData::IsPlacedBy), and for RC_UNKNOWN.
+// What the file placed at a check (RandoSaveCheck::randoItemId). RI_UNKNOWN for RC_UNKNOWN.
+inline RandoItemId GetHeldItem(RandoCheckId randoCheckId) {
+    return SaveData()->randoSaveChecks[randoCheckId].randoItemId;
+}
+
 inline bool IsPlaced(RandoCheckId randoCheckId) {
-    return SaveData()->randoSaveChecks[randoCheckId].randoItemId != RI_UNKNOWN;
+    return GetHeldItem(randoCheckId) != RI_UNKNOWN;
 }
 
 bool IsShuffled(RandoCheckId randoCheckId);

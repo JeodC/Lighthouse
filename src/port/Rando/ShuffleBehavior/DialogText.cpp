@@ -1,4 +1,8 @@
 /*
+ *  A dialog asset's layout (gc/dialog.c's loadDialogStrings): for each box a
+ *  count, then each line's command, its length with the terminator, and its
+ *  text.
+ *
  *  UseDialog keeps every dialog it hands the game. A language switch loads the
  *  open dialog again while its box still reads the first one
  *  (Localization/Relocalize.cpp).
@@ -6,17 +10,42 @@
 
 #include "DialogText.h"
 
+#include <algorithm>
 #include <unordered_set>
 
 namespace Rando {
 constexpr char kCloseBox = 0x04;
-std::string MakeSpokenDialog(char speaker, const std::string& line) {
+constexpr size_t kLongestLine = 254;
+
+DialogLines ParseDialog(const char* dialog) {
+    DialogLines lines;
+    const uint8_t* at = (const uint8_t*)dialog;
+    for (std::vector<DialogLine>& box : lines) {
+        for (int32_t left = *at++; left > 0; left--) {
+            const uint8_t length = at[1];
+            box.push_back({ (char)at[0], std::string((const char*)at + 2, length > 0 ? length - 1 : 0) });
+            at += 2 + length;
+        }
+    }
+    return lines;
+}
+
+std::string MakeDialog(const DialogLines& lines) {
     std::string dialog;
-    dialog += { 2, speaker, (char)(line.size() + 1) };
-    dialog += line;
-    dialog += { '\0', kCloseBox, 1, '\0' };
-    dialog += { 1, kCloseBox, 1, '\0' };
+    for (const std::vector<DialogLine>& box : lines) {
+        dialog += (char)box.size();
+        for (const DialogLine& line : box) {
+            const size_t length = std::min(line.text.size(), kLongestLine);
+            dialog += { line.command, (char)(length + 1) };
+            dialog.append(line.text, 0, length);
+            dialog += '\0';
+        }
+    }
     return dialog;
+}
+
+std::string MakeSpokenDialog(char speaker, const std::string& line) {
+    return MakeDialog(DialogLines{ { { { speaker, line }, { kCloseBox, "" } }, { { kCloseBox, "" } } } });
 }
 
 static std::unordered_set<std::string> sDialogs;

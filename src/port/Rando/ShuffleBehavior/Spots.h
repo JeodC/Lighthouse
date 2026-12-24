@@ -34,6 +34,8 @@ RandoCheckId GetPickupCheck(Actor* actor);
 Actor* SpawnFallingSpot(RandoCheckId randoCheckId, f32 position[3]);
 // Whether a sprite prop's sprite is a note's or a blue egg's.
 bool IsPickupSprite(s32 sprite);
+// Cheato's reminder of a code, for one found away from him.
+void ShowCheatReminder(RandoItemId cheat);
 
 } // namespace Rando
 
