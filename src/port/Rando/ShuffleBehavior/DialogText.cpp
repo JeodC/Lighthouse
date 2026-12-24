@@ -14,7 +14,6 @@
 #include <unordered_set>
 
 namespace Rando {
-constexpr char kCloseBox = 0x04;
 constexpr size_t kLongestLine = 254;
 
 DialogLines ParseDialog(const char* dialog) {
@@ -42,10 +41,6 @@ std::string MakeDialog(const DialogLines& lines) {
         }
     }
     return dialog;
-}
-
-std::string MakeSpokenDialog(char speaker, const std::string& line) {
-    return MakeDialog(DialogLines{ { { { speaker, line }, { kCloseBox, "" } }, { { kCloseBox, "" } } } });
 }
 
 static std::unordered_set<std::string> sDialogs;
