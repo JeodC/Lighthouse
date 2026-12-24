@@ -1,0 +1,16 @@
+<DisplayList Version="0">
+	<CallDisplayList Path="models/archipelago_item/mat_gArchipelagoItemDL_red"/>
+	<CallDisplayList Path="models/archipelago_item/gArchipelagoItemDL_tri_0"/>
+	<CallDisplayList Path="models/archipelago_item/mat_gArchipelagoItemDL_yellow"/>
+	<CallDisplayList Path="models/archipelago_item/gArchipelagoItemDL_tri_1"/>
+	<CallDisplayList Path="models/archipelago_item/mat_gArchipelagoItemDL_blue"/>
+	<CallDisplayList Path="models/archipelago_item/gArchipelagoItemDL_tri_2"/>
+	<CallDisplayList Path="models/archipelago_item/mat_gArchipelagoItemDL_orange"/>
+	<CallDisplayList Path="models/archipelago_item/gArchipelagoItemDL_tri_3"/>
+	<CallDisplayList Path="models/archipelago_item/mat_gArchipelagoItemDL_purple"/>
+	<CallDisplayList Path="models/archipelago_item/gArchipelagoItemDL_tri_4"/>
+	<CallDisplayList Path="models/archipelago_item/mat_gArchipelagoItemDL_green"/>
+	<CallDisplayList Path="models/archipelago_item/gArchipelagoItemDL_tri_5"/>
+	<EndDisplayList/>
+</DisplayList>
+
