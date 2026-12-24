@@ -34,6 +34,12 @@ static const std::unordered_map<int32_t, const char*> kLogicLabels = {
     { RO_LOGIC_NO_LOGIC, "No Logic" },
 };
 
+static const std::unordered_map<int32_t, const char*> kMolehillLabels = {
+    { RO_MOLEHILLS_OFF, "Off" },
+    { RO_MOLEHILLS_ANYWHERE, "Anywhere" },
+    { RO_MOLEHILLS_BETWEEN_MOLEHILLS, "Between Molehills" },
+};
+
 static const std::pair<enum ability_e, const char*> kStartingAbilities[] = {
     { ABILITY_0_BARGE, "Beak Barge" },
     { ABILITY_1_BEAK_BOMB, "Beak Bomb" },
@@ -190,10 +196,14 @@ void LighthouseMenu::AddMenuRando() {
         .CVar(Rando::StaticData::Options[RO_SHUFFLE_TRANSFORMATIONS].cvar)
         .Options(CheckboxOptions().Tooltip("Shuffles Mumbo's five transformations into the Pool. Paying Mumbo gives "
                                            "what his skull holds, and he casts a transformation once you own it."));
-    AddWidget(path, "Shuffle Molehills", WIDGET_CVAR_CHECKBOX)
+    AddWidget(path, "Shuffle Molehills", WIDGET_CVAR_COMBOBOX)
         .OverrideFor(SAFE_FOR_RETROACHIEVEMENTS)
         .CVar(Rando::StaticData::Options[RO_SHUFFLE_MOLEHILLS].cvar)
-        .Options(CheckboxOptions().Tooltip("Shuffles the moves Bottles teaches into the Pool."));
+        .Options(ComboboxOptions()
+                     .ComboMap(kMolehillLabels)
+                     .DefaultIndex(RO_MOLEHILLS_OFF)
+                     .Tooltip("Anywhere shuffles the moves Bottles teaches into the Pool.\n"
+                              "Between Molehills shuffles them among his molehills."));
 
     path.column = SECTION_COLUMN_2;
 

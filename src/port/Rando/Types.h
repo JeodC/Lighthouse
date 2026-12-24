@@ -120,6 +120,12 @@ typedef enum {
     RO_LOGIC_NO_LOGIC,
 } RandoOptionLogic;
 
+typedef enum {
+    RO_MOLEHILLS_OFF,
+    RO_MOLEHILLS_ANYWHERE,
+    RO_MOLEHILLS_BETWEEN_MOLEHILLS, // the moves stay at the molehills
+} RandoOptionMolehills;
+
 typedef struct {
     RandoItemId randoItemId; // RI_UNKNOWN for a check whose vanilla item the game still gives (StaticData::IsPlacedBy)
     bool received;

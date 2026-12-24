@@ -11,10 +11,15 @@
  *
  *  std::shuffle's order differs between standard libraries, and a seed has to
  *  place the same everywhere. Shuffle stands in for it.
+ *
+ *  With Between Molehills, the moves and the molehills that teach them form a
+ *  separate pool. It's filled first, owning everything else, and the rest is
+ *  filled around it.
  */
 
 #include "Logic.h"
 
+#include <algorithm>
 #include <stdexcept>
 #include <utility>
 
@@ -279,6 +284,20 @@ void Generate(RandoSaveData* rando) {
     std::vector<RandoCheckId> checkPool;
     std::vector<RandoItemId> itemPool;
     GeneratePools(*rando, checkPool, itemPool);
+    std::vector<RandoCheckId> molehills;
+    std::vector<RandoItemId> moves;
+    if (rando->randoSaveOptions[RO_SHUFFLE_MOLEHILLS] == RO_MOLEHILLS_BETWEEN_MOLEHILLS) {
+        const auto firstMolehill = std::stable_partition(checkPool.begin(), checkPool.end(), [](RandoCheckId check) {
+            return StaticData::Checks[check].randoCheckType != RCTYPE_MOLEHILL;
+        });
+        molehills.assign(firstMolehill, checkPool.end());
+        checkPool.erase(firstMolehill, checkPool.end());
+        const auto firstMove = std::stable_partition(itemPool.begin(), itemPool.end(), [](RandoItemId item) {
+            return StaticData::Items[item].randoItemType != RITYPE_ABILITY;
+        });
+        moves.assign(firstMove, itemPool.end());
+        itemPool.erase(firstMove, itemPool.end());
+    }
 
     Placement vanilla{};
     for (int32_t id = RC_UNKNOWN + 1; id < RC_MAX; id++) {
@@ -287,13 +306,23 @@ void Generate(RandoSaveData* rando) {
     Placement placement = vanilla;
     if (rando->randoSaveOptions[RO_LOGIC] == RO_LOGIC_NO_LOGIC) {
         std::mt19937 random(Hash(rando->seed));
+        ApplyNoLogic(molehills, moves, placement, random);
         ApplyNoLogic(checkPool, itemPool, placement, random);
     } else {
+        const State start = GetStartState(*rando);
+        State owningTheRest = start;
+        for (const RandoItemId item : itemPool) {
+            Collect(owningTheRest, item);
+        }
         bool placed = false;
         for (uint32_t attempt = 0; attempt < kFillAttempts && !placed; attempt++) {
             std::mt19937 random(Hash(rando->seed) + attempt);
             placement = vanilla;
-            placed = ApplyGlitchlessLogic(GetStartState(*rando), checkPool, itemPool, placement, random);
+            for (const RandoCheckId check : checkPool) {
+                placement[check] = RI_UNKNOWN;
+            }
+            placed = (molehills.empty() || ApplyGlitchlessLogic(owningTheRest, molehills, moves, placement, random)) &&
+                     ApplyGlitchlessLogic(start, checkPool, itemPool, placement, random);
         }
         if (!placed) {
             throw std::runtime_error("The items couldn't be placed. Try another seed.");
